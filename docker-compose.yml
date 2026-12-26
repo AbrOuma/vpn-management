@@ -1,0 +1,77 @@
+# Start with:  docker compose up -d
+# Then see the address and setup code:  docker compose logs web
+name: wireguard-manager
+
+x-app: &app
+  build: .
+  image: wireguard-manager
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgres://wireguard:${DB_PASSWORD:-wireguard}@db:5432/wireguard
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+    TIME_ZONE: ${TIME_ZONE:-UTC}
+    SECRET_KEY: ${SECRET_KEY:-}
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    REQUIRE_TWO_STEP: ${REQUIRE_TWO_STEP:-false}
+    IDLE_DEVICE_DAYS: ${IDLE_DEVICE_DAYS:-30}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
+    SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+    EMAIL_HOST: ${EMAIL_HOST:-}
+    EMAIL_PORT: ${EMAIL_PORT:-587}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+  volumes:
+    - keys:/data
+
+services:
+  web:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    # Only reachable from this machine. For everyone else, turn on HTTPS as described in the README.
+    ports:
+      - 127.0.0.1:${PORT:-8000}:8000
+
+  # Alerts, retries, end dates and idle devices
+  jobs:
+    <<: *app
+    command: jobs
+    healthcheck:
+      disable: true
+    depends_on:
+      web:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wireguard
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-wireguard}
+      POSTGRES_DB: wireguard
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U wireguard
+      interval: 5s
+      retries: 20
+
+  # HTTPS with a free certificate. Started when COMPOSE_PROFILES=https is set.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [web]
+
+volumes:
+  keys:
+  database:
+  caddy:

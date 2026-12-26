@@ -1,104 +1,23 @@
 {% extends 'base_dashboard.html' %}
 
-{% block title %}Servers - WireGuard Manager{% endblock %}
+{% block title %}Servers - {{ brand.name }}{% endblock %}
 
 {% block dashboard_content %}
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h4 class="fw-bold mb-0">Servers</h4>
-        <small class="text-muted">Manage your WireGuard servers</small>
-    </div>
-    <div class="d-flex gap-2">
-        <a href="{% url 'server:create_choice' %}" class="btn btn-primary">
-            <i class="bi bi-plus-lg me-1"></i> Create Server
-        </a>
-        <a href="{% url 'server:add' %}" class="btn btn-outline-dark">
-            <i class="bi bi-pencil me-1"></i> Add Manually
-        </a>
-    </div>
+<div data-live="{% url 'devices:status_poll' %}">
+<div class="page-head">
+    <div><h1>Servers</h1><p>The machines that run WireGuard.</p></div>
+    {% if user.can_write %}<div class="acts"><a class="btn btn-primary" href="{% url 'server:create_choice' %}">Add server</a></div>{% endif %}
 </div>
-
-<div class="row g-4">
-    {% for server in servers %}
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <div class="d-flex justify-content-between align-items-start mb-3">
-                    <div>
-                        <h6 class="fw-bold mb-0">{{ server.name }}</h6>
-                        <small class="text-muted">{{ server.ssh_user }}@{{ server.ssh_host }}</small>
-                    </div>
-                    {% if server.provisioning_status == 'provisioning' %}
-                        <span class="badge bg-warning text-dark">
-                            <span class="spinner-border spinner-border-sm me-1"></span>
-                            Provisioning
-                        </span>
-                    {% elif server.provisioning_status == 'provisioned' %}
-                        <span class="badge bg-success">Provisioned</span>
-                    {% elif server.provisioning_status == 'failed' %}
-                        <span class="badge bg-danger">Failed</span>
-                    {% endif %}
-                </div>
-                <table class="table table-sm mb-4">
-                    <tr>
-                        <td class="text-muted">Interface</td>
-                        <td><code>{{ server.interface_name }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Address</td>
-                        <td><code>{{ server.address }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Port</td>
-                        <td><code>{{ server.listen_port }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Subnet</td>
-                        <td><code>{{ server.vpn_subnet }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Devices</td>
-                        <td>{{ server.devices.count }}</td>
-                    </tr>
-                </table>
-                <div class="d-flex gap-2 flex-wrap">
-                    {% if server.provisioning_status == 'provisioning' %}
-                        <a href="{% url 'server:provisioning_progress' server.pk %}"
-                           class="btn btn-sm btn-warning">
-                            <i class="bi bi-hourglass-split me-1"></i> View Progress
-                        </a>
-                    {% else %}
-                        <a href="{% url 'server:overview' server.pk %}"
-                           class="btn btn-sm btn-outline-secondary">
-                            <i class="bi bi-eye me-1"></i> Overview
-                        </a>
-                        <a href="{% url 'server:import' server.pk %}"
-                           class="btn btn-sm btn-outline-dark">
-                            <i class="bi bi-download me-1"></i> Import
-                        </a>
-                        <a href="{% url 'server:setup' server.pk %}"
-                           class="btn btn-sm btn-outline-dark">
-                            <i class="bi bi-pencil me-1"></i> Edit
-                        </a>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+<section class="panel">
+    {% if servers %}
+    <div class="panel-head"><h2>{{ servers|length }} server{{ servers|length|pluralize }}</h2></div>
+    {% include 'server/_table.html' %}
+    {% else %}
+    <div class="empty">
+        <p>No servers yet. Connect one you already run, or set up a new one.</p>
+        {% if user.can_write %}<a class="btn btn-primary" href="{% url 'server:create_choice' %}">Add server</a>{% endif %}
     </div>
-
-    {% empty %}
-    <div class="col-12">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center py-5 text-muted">
-                <i class="bi bi-server fs-1 d-block mb-3"></i>
-                No servers configured yet.
-                <br>
-                <a href="{% url 'server:create_choice' %}">Create your first server</a>
-            </div>
-        </div>
-    </div>
-    {% endfor %}
+    {% endif %}
+</section>
 </div>
-
 {% endblock %}

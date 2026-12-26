@@ -1,0 +1,10 @@
+{% if messages %}
+<div class="notice-group" role="status">
+    {% for message in messages %}
+    <div class="notice notice-{{ message.tags }} alert fade show mb-2">
+        <div>{{ message }}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}

@@ -1,303 +1,114 @@
 {% extends 'base_dashboard.html' %}
-{% load static %}
 
-{% block title %}Settings -- WireGuard Manager{% endblock %}
-
-{% block extra_css %}
-<style>
-.mobile-card {
-    background: #fff;
-    border: 1px solid #e8ecf2;
-    border-radius: 10px;
-    padding: 1rem 1.25rem;
-    margin-bottom: 0.75rem;
-}
-.mobile-card-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.5rem;
-}
-.mobile-card-meta {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-top: 0.4rem;
-}
-.mobile-card-label {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #8a94a6;
-    font-weight: 600;
-    margin-bottom: 0.1rem;
-}
-</style>
-{% endblock %}
+{% block title %}My account - {{ brand.name }}{% endblock %}
 
 {% block dashboard_content %}
-<div class="p-3 p-md-4">
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0">Settings</h4>
-</div>
-
-<div class="row g-4">
-
-    <!-- Personal token card -->
-    <div class="col-12 col-lg-7">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white py-3">
-                <h6 class="mb-0"><i class="bi bi-key me-2"></i>Your API Token</h6>
-            </div>
-            <div class="card-body">
-                <p class="text-muted small mb-3">
-                    Use this token to authenticate API requests. Include it in the
-                    <code>Authorization</code> header as <code>Token &lt;your_token&gt;</code>.
-                </p>
-                {% if token %}
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Your Token</label>
-                        <div class="input-group">
-                            <input type="password" id="tokenField"
-                                   class="form-control font-monospace"
-                                   value="{{ token.key }}" readonly>
-                            <button class="btn btn-outline-secondary" type="button" onclick="toggleToken()">
-                                <i class="bi bi-eye" id="toggleIcon"></i>
-                            </button>
-                            <button class="btn btn-outline-secondary" type="button" onclick="copyToken('{{ token.key }}')">
-                                <i class="bi bi-clipboard" id="copyIcon"></i>
-                            </button>
-                        </div>
-                        <div class="form-text">Created: {{ token.created }}</div>
-                    </div>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <form method="post" action="{% url 'accounts:token_generate' %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-warning btn-sm">
-                                <i class="bi bi-arrow-clockwise me-1"></i> Regenerate
-                            </button>
-                        </form>
-                        <form method="post" action="{% url 'accounts:token_revoke' %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-danger btn-sm">
-                                <i class="bi bi-trash me-1"></i> Revoke
-                            </button>
-                        </form>
-                    </div>
-                {% else %}
-                    <div class="alert alert-secondary">
-                        <i class="bi bi-info-circle me-2"></i>
-                        You don't have an API token yet.
-                    </div>
-                    <form method="post" action="{% url 'accounts:token_generate' %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-primary btn-sm">
-                            <i class="bi bi-plus-circle me-1"></i> Generate Token
-                        </button>
-                    </form>
-                {% endif %}
-            </div>
+<div class="page-head"><div><h1>My account</h1><p>{{ user.email }}, {{ user.get_role_display }}</p></div></div>
+<div class="split">
+<div>
+<section class="panel">
+    <div class="panel-head"><h2>Password</h2><a class="btn btn-plain btn-sm" href="{% url 'accounts:password_change' %}">Change password</a></div>
+</section>
+<section class="panel">
+    <div class="panel-head"><h2>Two-step sign-in</h2><span class="st st-{{ user.totp_enabled|yesno:'active,inactive' }}">{{ user.totp_enabled|yesno:'On,Off' }}</span></div>
+    <div class="panel-body">
+        {% if user.totp_enabled %}
+        <p>You enter a code from your phone after your password. {{ codes_left }} recovery code{{ codes_left|pluralize }} left.</p>
+        <div class="acts">
+            <button type="button" class="btn btn-plain" data-bs-toggle="modal" data-bs-target="#passwordModal" data-url="{% url 'accounts:recovery_codes' %}" data-title="Get new recovery codes" data-body="The old codes stop working." data-label="Get new codes">Get new recovery codes</button>
+            {% if not required %}<button type="button" class="btn btn-stop" data-bs-toggle="modal" data-bs-target="#passwordModal" data-tone="danger" data-url="{% url 'accounts:two_step_off' %}" data-title="Turn off two-step sign-in" data-body="Your password alone will be enough to sign in." data-label="Turn off">Turn off</button>{% endif %}
         </div>
+        {% else %}
+        <p>A stolen password is then not enough to get in. You need a phone with an authenticator app.</p>
+        <a class="btn btn-primary" href="{% url 'accounts:two_step_setup' %}">Set up</a>
+        {% endif %}
     </div>
-
-    <!-- Admin token management -->
-    {% if request.user.is_staff and user_tokens is not None %}
-    <div class="col-12">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h6 class="mb-0"><i class="bi bi-shield-lock me-2"></i>User API Tokens</h6>
-                <span class="badge bg-secondary">Admin only</span>
-            </div>
-
-            <!-- Desktop table -->
-            <div class="card-body p-0 d-none d-md-block">
-                <table class="table table-hover mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="ps-3">User</th>
-                            <th>Email</th>
-                            <th>Token Status</th>
-                            <th>Created</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for entry in user_tokens %}
-                        <tr>
-                            <td class="ps-3">{{ entry.user.full_name }}</td>
-                            <td class="text-muted small">{{ entry.user.email }}</td>
-                            <td>
-                                {% if entry.token %}<span class="badge bg-success">Active</span>
-                                {% else %}<span class="badge bg-light text-secondary">None</span>{% endif %}
-                            </td>
-                            <td class="text-muted small">
-                                {% if entry.token %}{{ entry.token.created|date:"M d, Y" }}{% else %}-{% endif %}
-                            </td>
-                            <td class="text-end pe-3">
-                                {% if entry.token %}
-                                <form method="post" action="{% url 'accounts:admin_token_revoke' entry.user.pk %}">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-outline-danger btn-sm">
-                                        <i class="bi bi-trash me-1"></i> Revoke
-                                    </button>
-                                </form>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" class="text-center text-muted py-3">No other users found.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Mobile cards -->
-            <div class="card-body d-md-none">
-                {% for entry in user_tokens %}
-                <div class="mobile-card shadow-sm">
-                    <div class="mobile-card-row">
-                        <div>
-                            <div class="fw-semibold">{{ entry.user.full_name }}</div>
-                            <small class="text-muted">{{ entry.user.email }}</small>
-                        </div>
-                        {% if entry.token %}
-                            <span class="badge bg-success">Active</span>
-                        {% else %}
-                            <span class="badge bg-light text-secondary border">None</span>
-                        {% endif %}
-                    </div>
-                    {% if entry.token %}
-                    <div class="mobile-card-meta">
-                        <small class="text-muted">Created: {{ entry.token.created|date:"M d, Y" }}</small>
-                    </div>
-                    <div class="mt-2">
-                        <form method="post" action="{% url 'accounts:admin_token_revoke' entry.user.pk %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-danger btn-sm">
-                                <i class="bi bi-trash me-1"></i> Revoke Token
-                            </button>
-                        </form>
-                    </div>
-                    {% endif %}
-                </div>
-                {% empty %}
-                <p class="text-center text-muted py-3 mb-0">No other users found.</p>
-                {% endfor %}
-            </div>
+</section>
+<section class="panel">
+    <div class="panel-head"><div><h2>API token</h2><p>A password for scripts and other programs. Most people do not need one.</p></div></div>
+    <div class="panel-body">
+        {% if token %}
+        <div class="input-group mb-2">
+            <input type="password" class="form-control font-monospace" id="apiToken" value="{{ token.key }}" readonly aria-label="API token">
+            <button class="btn btn-plain" type="button" data-reveal="#apiToken">Show</button>
+            <button class="btn btn-plain" type="button" data-copy="#apiToken">Copy</button>
         </div>
+        <p class="muted">Created {{ token.created|date:'j M Y' }}</p>
+        <div class="acts">
+            <button type="button" class="btn btn-plain" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{% url 'accounts:token_generate' %}" data-title="Replace your token" data-body="The current token stops working right away." data-label="Replace token" data-working="Replacing">Replace token</button>
+            <button type="button" class="btn btn-stop" data-bs-toggle="modal" data-bs-target="#confirmModal" data-tone="danger" data-url="{% url 'accounts:token_revoke' %}" data-title="Revoke your token" data-body="Scripts that use it stop working right away." data-label="Revoke token" data-working="Revoking">Revoke token</button>
+        </div>
+        {% else %}
+        <p>You have no token yet.</p>
+        <form method="post" action="{% url 'accounts:token_generate' %}">{% csrf_token %}<button type="submit" class="btn btn-primary" data-working="Creating">Create token</button></form>
+        {% endif %}
     </div>
+</section>
+{% if user_tokens is not None %}
+<section class="panel">
+    <div class="panel-head"><h2>Tokens of other admins</h2></div>
+    {% if user_tokens %}
+    <table class="tbl">
+        <thead><tr><th>Admin</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+            {% for entry in user_tokens %}
+            <tr>
+                <td><strong>{{ entry.user.full_name }}</strong><span class="sub">{{ entry.user.email }}</span></td>
+                <td class="nowrap">{{ entry.created|date:'j M Y' }}</td>
+                <td class="num"><button type="button" class="btn btn-stop btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-tone="danger" data-url="{% url 'accounts:admin_token_revoke' entry.user.pk %}" data-title="Revoke the token of {{ entry.user.full_name }}" data-body="Scripts that use it stop working right away." data-label="Revoke token" data-working="Revoking">Revoke</button></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty"><p class="mb-0">No other admin has a token.</p></div>
     {% endif %}
-
-    <!-- Audit Log -->
-    {% if request.user.is_superuser and audit_logs is not None %}
-    <div class="col-12">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h6 class="mb-0"><i class="bi bi-journal-text me-2"></i>Audit Log</h6>
-                <span class="badge bg-secondary">Superadmin only</span>
-            </div>
-
-            <!-- Desktop table -->
-            <div class="card-body p-0 d-none d-md-block">
-                <table class="table table-hover mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="ps-3">Timestamp</th>
-                            <th>Admin</th>
-                            <th>Action</th>
-                            <th>Target</th>
-                            <th>Detail</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for log in audit_logs %}
-                        <tr>
-                            <td class="ps-3 text-muted small font-monospace" style="white-space: nowrap;">
-                                {{ log.timestamp|date:"M d, Y H:i" }}
-                            </td>
-                            <td class="small">{{ log.actor.full_name|default:"Deleted user" }}</td>
-                            <td>
-                                {% if 'Created' in log.action or 'Added' in log.action %}
-                                    <span class="badge bg-success bg-opacity-10 text-success">{{ log.action }}</span>
-                                {% elif 'Deleted' in log.action or 'Revoked' in log.action %}
-                                    <span class="badge bg-danger bg-opacity-10 text-danger">{{ log.action }}</span>
-                                {% elif 'Suspended' in log.action or 'Disabled' in log.action %}
-                                    <span class="badge bg-warning bg-opacity-10 text-warning">{{ log.action }}</span>
-                                {% elif 'Enabled' in log.action or 'Activated' in log.action %}
-                                    <span class="badge bg-primary bg-opacity-10 text-primary">{{ log.action }}</span>
-                                {% else %}
-                                    <span class="badge bg-secondary bg-opacity-10 text-secondary">{{ log.action }}</span>
-                                {% endif %}
-                            </td>
-                            <td class="small fw-medium">{{ log.target }}</td>
-                            <td class="text-muted small">{{ log.detail|default:"-" }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="5" class="text-center text-muted py-4">
-                                <i class="bi bi-journal-text d-block mb-1" style="font-size: 1.4rem; opacity: 0.3;"></i>
-                                No activity recorded yet.
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Mobile cards -->
-            <div class="card-body d-md-none">
-                {% for log in audit_logs %}
-                <div class="mobile-card shadow-sm">
-                    <div class="mobile-card-row">
-                        <div>
-                            {% if 'Created' in log.action or 'Added' in log.action %}
-                                <span class="badge bg-success bg-opacity-10 text-success">{{ log.action }}</span>
-                            {% elif 'Deleted' in log.action or 'Revoked' in log.action %}
-                                <span class="badge bg-danger bg-opacity-10 text-danger">{{ log.action }}</span>
-                            {% elif 'Suspended' in log.action or 'Disabled' in log.action %}
-                                <span class="badge bg-warning bg-opacity-10 text-warning">{{ log.action }}</span>
-                            {% elif 'Enabled' in log.action or 'Activated' in log.action %}
-                                <span class="badge bg-primary bg-opacity-10 text-primary">{{ log.action }}</span>
-                            {% else %}
-                                <span class="badge bg-secondary bg-opacity-10 text-secondary">{{ log.action }}</span>
-                            {% endif %}
-                        </div>
-                        <small class="text-muted font-monospace" style="font-size: 0.7rem;">{{ log.timestamp|date:"M d, Y H:i" }}</small>
-                    </div>
-                    <div class="mt-2">
-                        <div class="mobile-card-label">Target</div>
-                        <div class="small fw-medium">{{ log.target }}</div>
-                    </div>
-                    {% if log.detail %}
-                    <div class="mt-1">
-                        <div class="mobile-card-label">Detail</div>
-                        <div class="small text-muted">{{ log.detail }}</div>
-                    </div>
-                    {% endif %}
-                    <div class="mt-1">
-                        <small class="text-muted">By {{ log.actor.full_name|default:"Deleted user" }}</small>
-                    </div>
-                </div>
-                {% empty %}
-                <p class="text-center text-muted py-3 mb-0">No activity recorded yet.</p>
-                {% endfor %}
-            </div>
-
-            {% if audit_logs|length == 100 %}
-            <div class="card-footer bg-white text-muted small text-center py-2">
-                Showing the 100 most recent entries.
-            </div>
-            {% endif %}
-        </div>
+</section>
+{% endif %}
+</div>
+<div>
+{% if user.is_superuser %}
+{% if user.is_superuser %}
+<section class="panel">
+    <div class="panel-head"><h2>Name and logo</h2><a class="btn btn-plain btn-sm" href="{% url 'accounts:branding' %}">Change</a></div>
+    <div class="panel-body"><div class="brand p-0"><img src="{{ brand.mark }}" alt="">{{ brand.name }}</div></div>
+</section>
+{% endif %}
+<section class="panel">
+    <div class="panel-head"><h2>Email</h2></div>
+    <div class="panel-body">
+        {% if email_through %}
+        <p>Setup links and alerts are sent through {{ email_through }}.{% if only_here %} The app runs on this computer, so links in its emails open only here.{% endif %}</p>
+        <form method="post" action="{% url 'accounts:email_test' %}">{% csrf_token %}<button type="submit" class="btn btn-plain" data-working="Sending">Send me a test email</button></form>
+        {% else %}
+        <p class="mb-0">Email is not set up. You can still copy setup links and send them yourself, but alerts are not sent. Run <code>python manage.py setup_email</code> to turn it on, or see the README for other mail servers.</p>
+        {% endif %}
     </div>
-    {% endif %}
-
+</section>
+{% endif %}
+<section class="panel">
+    <div class="panel-head"><h2>Try the API</h2>{% if token %}<button type="button" class="btn btn-plain btn-sm" data-copy="#apiExample" data-copy-fill="#apiToken">Copy with token</button>{% endif %}</div>
+    <div class="panel-body">
+        <p>This lists your devices. Run it in a terminal{% if not token %}, after you create a token{% endif %}:</p>
+        <pre class="conf" id="apiExample">curl -H "Authorization: Token YOUR_TOKEN" {{ api_url }}</pre>
+        <p class="mt-3 mb-0">Everything else the API can do is in docs/api.md in the project.</p>
+    </div>
+</section>
 </div>
 </div>
-{% endblock %}
 
-{% block extra_js %}
-<script src="{% static 'js/settings.js' %}"></script>
+<div class="modal fade" id="passwordModal" tabindex="-1" aria-labelledby="passwordTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <div class="modal-header"><h2 id="passwordTitle" data-c="title"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <p data-c="body"></p>
+                <label class="form-label" for="passwordAgain">Your password</label>
+                <input class="form-control" id="passwordAgain" type="password" name="password" autocomplete="current-password" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-plain" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary"></button></div>
+        </form>
+    </div>
+</div>
 {% endblock %}

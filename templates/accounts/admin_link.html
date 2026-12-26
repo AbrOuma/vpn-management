@@ -1,0 +1,34 @@
+{% extends 'base_dashboard.html' %}
+
+{% block title %}Link for {{ account.full_name }} - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'accounts:admin_list' %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>Admins</a>
+    <h1>{% if emailed %}Link sent to {{ account.full_name }}{% else %}Send this link to {{ account.full_name }}{% endif %}</h1>
+    <p>They choose a password with it and can then sign in as {{ account.get_role_display }}.</p>
+</div></div>
+{% if problem %}
+<div class="notice-group"><div class="notice notice-warn"><div><strong>The email was not sent, so send the link yourself</strong><p>{{ problem }}</p></div></div></div>
+{% endif %}
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><h2>Link</h2></div>
+        <div class="panel-body">
+            {% if emailed %}<p>It was emailed to {{ account.email }}. If it does not arrive, send it yourself.</p>{% endif %}
+            <div class="input-group">
+                <input class="form-control font-monospace" id="passwordLink" value="{{ link }}" readonly aria-label="Link to choose a password">
+                <button class="btn btn-primary" type="button" data-copy="#passwordLink">Copy</button>
+            </div>
+        </div>
+    </section>
+    <aside class="panel side">
+        <div class="panel-head"><h2>Good to know</h2></div>
+        <div class="panel-body"><ul class="checks">
+            <li>It works once and expires after 48 hours</li>
+            <li>Whoever opens it first gets this account, so send it privately</li>
+            <li>You can create a new one on the Admins page at any time</li>
+        </ul></div>
+    </aside>
+</div>
+{% endblock %}

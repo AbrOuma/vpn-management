@@ -1,0 +1,26 @@
+{% extends 'base_dashboard.html' %}
+
+{% block title %}Config of {{ device.name }} - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'devices:detail' device.pk %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>{{ device.name }}</a>
+    <h1>Config of {{ device.name }}</h1>
+    <p>Anyone with this config can connect as this device. Use it on one device only.</p>
+</div></div>
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><h2>Config file</h2>
+            <div class="acts">
+                <button type="button" class="btn btn-plain btn-sm" data-copy="#config">Copy</button>
+                <form method="post">{% csrf_token %}<input type="hidden" name="download" value="1"><button type="submit" class="btn btn-primary btn-sm" data-no-wait>Download</button></form>
+            </div>
+        </div>
+        <div class="panel-body"><pre class="conf" id="config">{{ config }}</pre></div>
+    </section>
+    <section class="panel">
+        <div class="panel-head"><h2>QR code for phones</h2></div>
+        <div class="panel-body"><img class="qr" src="{{ qr_code }}" alt="QR code with the WireGuard config"><p class="muted mt-3 mb-0">In the WireGuard app, tap + and choose Scan from QR code.</p></div>
+    </section>
+</div>
+{% endblock %}

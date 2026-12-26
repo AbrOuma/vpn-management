@@ -1,0 +1,18 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Something broke in the app</title>
+    <link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}?v=2">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<main class="solo">
+    <h1 class="mb-2">Something broke in the app</h1>
+    <p>The error was logged. Try again in a moment.</p>
+    <a class="btn btn-primary" href="/">Go to the start page</a>
+</main>
+</body>
+</html>

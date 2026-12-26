@@ -1,22 +1,31 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 
 class IsAdminUser(BasePermission):
-    """Full access — admins only."""
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_staff)
+    """Admins can read. Changing anything needs a role that may write."""
 
-
-class IsAdminOrDeviceOwner(BasePermission):
-    """
-    Admins: full access.
-    Regular users: only allowed on safe methods (GET),
-    and only for their own devices (enforced at queryset level).
-    """
     def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
+        user = request.user
+        if not user or not user.is_authenticated or not user.is_staff:
             return False
-        if request.user.is_staff:
-            return True
-        # Non-admins allowed only on GET
-        return request.method in ('GET', 'HEAD', 'OPTIONS')
+        return request.method in SAFE_METHODS or user.can_write
+
+
+class IsSuperAdmin(BasePermission):
+    """Admin accounts are managed by super admins only, as in the dashboard."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_staff and user.is_superuser)
+
+
+class IsAdminOrDeviceOwner(IsAdminUser):
+    """Other accounts may read their own devices. The views limit the queryset."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        if user.is_staff:
+            return super().has_permission(request, view)
+        return request.method in SAFE_METHODS

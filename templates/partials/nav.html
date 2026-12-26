@@ -1,0 +1,33 @@
+{% with app=request.resolver_match.app_name page=request.resolver_match.url_name %}
+<ul class="nav-list">
+    <li><a href="{% url 'accounts:dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}><i class="bi bi-grid-1x2" aria-hidden="true"></i>Overview</a></li>
+    <li><a href="{% url 'server:list' %}" {% if app == 'server' %}aria-current="page"{% endif %}><i class="bi bi-hdd-network" aria-hidden="true"></i>Servers</a></li>
+    <li><a href="{% url 'devices:list' %}" {% if app == 'devices' and 'request' not in page %}aria-current="page"{% endif %}><i class="bi bi-laptop" aria-hidden="true"></i>Devices</a></li>
+    <li><a href="{% url 'devices:requests' %}" {% if app == 'devices' and 'request' in page %}aria-current="page"{% endif %}><i class="bi bi-inbox" aria-hidden="true"></i>Requests{% if waiting_requests %}<span class="count">{{ waiting_requests }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a></li>
+    <li><a href="{% url 'users:list' %}" {% if app == 'users' and 'group' not in page %}aria-current="page"{% endif %}><i class="bi bi-people" aria-hidden="true"></i>Users</a></li>
+    <li><a href="{% url 'users:groups' %}" {% if 'group' in page %}aria-current="page"{% endif %}><i class="bi bi-collection" aria-hidden="true"></i>Groups</a></li>
+</ul>
+<ul class="nav-list">
+    {% if user.is_superuser %}
+    <li><a href="{% url 'accounts:activity' %}" {% if page == 'activity' %}aria-current="page"{% endif %}><i class="bi bi-clock-history" aria-hidden="true"></i>Activity</a></li>
+    <li><a href="{% url 'accounts:admin_list' %}" {% if 'admin_' in page and 'token' not in page %}aria-current="page"{% endif %}><i class="bi bi-person-gear" aria-hidden="true"></i>Admins</a></li>
+    {% endif %}
+    <li><a href="{% url 'portal:login' %}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>User portal</a></li>
+</ul>
+<div class="nav-self">
+    <ul class="nav-list">
+        <li><a class="who" href="{% url 'accounts:settings' %}" {% if page == 'settings' or page == 'branding' or page == 'password_change' or 'two_step' in page or page == 'recovery_codes' %}aria-current="page"{% endif %}><i class="bi bi-person-circle" aria-hidden="true"></i><span><strong>{{ user.full_name }}</strong>My account</span></a></li>
+        <li>
+            <form method="post" action="{% url 'accounts:logout' %}">
+                {% csrf_token %}
+                <button type="submit" data-no-wait><i class="bi bi-box-arrow-left" aria-hidden="true"></i>Sign out</button>
+            </form>
+        </li>
+    </ul>
+    <div class="theme" role="group" aria-label="Colours">
+        <button type="button" data-theme="light" title="Light"><i class="bi bi-sun" aria-hidden="true"></i><span class="visually-hidden">Light</span></button>
+        <button type="button" data-theme="dark" title="Dark"><i class="bi bi-moon" aria-hidden="true"></i><span class="visually-hidden">Dark</span></button>
+        <button type="button" data-theme="system" title="Same as this computer"><i class="bi bi-circle-half" aria-hidden="true"></i><span class="visually-hidden">Same as this computer</span></button>
+    </div>
+</div>
+{% endwith %}

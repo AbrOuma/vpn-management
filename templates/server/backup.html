@@ -1,0 +1,51 @@
+{% extends 'base_dashboard.html' %}
+{% load vpn %}
+
+{% block title %}Backup of {{ server.name }} - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head">
+    <div>
+        <a class="crumb" href="{% url 'server:overview' server.pk %}#backups"><i class="bi bi-chevron-left" aria-hidden="true"></i>{{ server.name }}</a>
+        <h1>Backup of {{ backup.created_at|date:'j M Y, H:i' }}</h1>
+        <p>{{ backup.get_reason_display }}, {{ backup.peers }} peer{{ backup.peers|pluralize }}</p>
+    </div>
+    {% if user.can_write %}
+    <div class="acts">
+        <form method="post" action="{% url 'server:backup_download' server.pk backup.pk %}">{% csrf_token %}<button type="submit" class="btn btn-plain" data-no-wait>Download</button></form>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{% url 'server:backup_restore' server.pk backup.pk %}"
+                data-title="Restore this backup" data-body="WireGuard restarts on {{ server.name }}. Every device is disconnected and reconnects by itself, usually within 20 seconds. If the restored settings do not start, the current ones are put back." data-label="Restore" data-working="Restoring">Restore</button>
+    </div>
+    {% endif %}
+</div>
+{% if plan.new_key %}
+<div class="notice-group"><div class="notice notice-warn"><div><strong>This backup has a different server key</strong><p>After restoring, every device needs a new config before it can connect.</p></div></div></div>
+{% endif %}
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><div><h2>Config</h2><p>Keys are hidden here. The download has them.</p></div></div>
+        <div class="panel-body"><pre class="conf">{{ content }}</pre></div>
+    </section>
+    <div>
+        <section class="panel">
+            <div class="panel-head"><h2>What restoring does</h2></div>
+            <div class="panel-body">
+                <ul class="checks">
+                    <li>{{ plan.allowed|length }} device{{ plan.allowed|length|pluralize }} from the app keep{{ plan.allowed|length|pluralize:'s,' }} access, also ones added later</li>
+                    <li>Blocked and deleted devices stay cut off{% if plan.left_out %}. {{ plan.left_out|length }} in this backup {{ plan.left_out|length|pluralize:'was,were' }} deleted since{% endif %}</li>
+                    <li>{% if plan.returning %}{{ plan.returning|length }} peer{{ plan.returning|length|pluralize }} that the app does not manage get{{ plan.returning|length|pluralize:'s,' }} the access of that time back{% else %}Peers that the app does not manage are removed, because this backup has none{% endif %}</li>
+                    <li>{% if settings %}The settings below go back to their old values{% else %}The server settings are the same as now{% endif %}</li>
+                </ul>
+            </div>
+        </section>
+        {% if settings %}
+        <section class="panel">
+            <div class="panel-head"><h2>Settings that change</h2></div>
+            <div class="panel-body">
+                <dl class="facts">{% for name, now, then in settings %}<dt>{{ name }}</dt><dd><code>{{ then|linebreaksbr }}</code><br><span class="muted">Now: {{ now|linebreaksbr }}</span></dd>{% endfor %}</dl>
+            </div>
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

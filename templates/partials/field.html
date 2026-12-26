@@ -1,0 +1,6 @@
+<div class="{% if wide %}wide{% endif %}">
+    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="muted fw-normal">(optional)</span>{% endif %}</label>
+    {% if field.field.widget.input_type == 'password' %}<div class="secret">{{ control }}<button type="button" data-reveal="#{{ field.id_for_label }}" aria-controls="{{ field.id_for_label }}">Show</button></div>{% else %}{{ control }}{% endif %}
+    {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+    {% if field.help_text %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+</div>

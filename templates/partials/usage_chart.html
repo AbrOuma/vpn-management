@@ -1,0 +1,26 @@
+{% load vpn %}
+{# Needs: usage from apps.devices.usage.usage_chart #}
+{% if usage.any %}
+<div class="chart">
+    <div class="legend"><span><i class="key key-received"></i>From {{ whose|default:'devices' }}</span><span><i class="key key-sent"></i>To {{ whose|default:'devices' }}</span></div>
+    <div class="chart-plot">
+        <div class="chart-axis" aria-hidden="true"><span>{{ usage.top|traffic_short }}</span><span>{{ usage.middle|traffic_short }}</span><span>0</span></div>
+        <div class="chart-bars">
+            {% for d in usage.days %}
+            <div class="chart-day{% if forloop.counter > 15 %} chart-late{% endif %}" tabindex="0" aria-label="{{ d.day|date:'j M' }}: {{ d.received|traffic }} received, {{ d.sent|traffic }} sent">
+                <span class="chart-stack">{% if d.sent %}<i class="key-sent" style="height: {{ d.sent_height }}%"></i>{% endif %}{% if d.received %}<i class="key-received" style="height: {{ d.received_height }}%"></i>{% endif %}</span>
+                <span class="chart-tip"><strong>{{ d.day|date:'D j M' }}</strong><span><i class="key key-received"></i>{{ d.received|traffic }}</span><span><i class="key key-sent"></i>{{ d.sent|traffic }}</span></span>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="chart-dates" aria-hidden="true">{% for d in usage.days %}<span>{% if d.label %}{{ d.day|date:'j M' }}{% endif %}</span>{% endfor %}</div>
+    </div>
+    <details>
+        <summary>Show as a table</summary>
+        <table class="tbl"><thead><tr><th>Day</th><th class="num">From {{ whose|default:'devices' }}</th><th class="num">To {{ whose|default:'devices' }}</th></tr></thead>
+        <tbody>{% for d in usage.days reversed %}{% if d.total %}<tr><td>{{ d.day|date:'D j M' }}</td><td class="num">{{ d.received|traffic }}</td><td class="num">{{ d.sent|traffic }}</td></tr>{% endif %}{% endfor %}</tbody></table>
+    </details>
+</div>
+{% else %}
+<div class="empty"><p class="mb-0">No data counted yet. Counting starts when a device connects, and days are kept for a year.</p></div>
+{% endif %}

@@ -1,0 +1,30 @@
+{% extends 'base_dashboard.html' %}
+
+{% block title %}Groups - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head">
+    <div><h1>Groups</h1><p>Sort users, and decide what each group can reach. Users without a group reach everything.</p></div>
+    {% if user.can_write %}<div class="acts"><a class="btn btn-primary" href="{% url 'users:group_add' %}">Add group</a></div>{% endif %}
+</div>
+<section class="panel">
+    <div class="panel-head"><h2>{{ groups|length }} group{{ groups|length|pluralize }}</h2></div>
+    {% if groups %}
+    <table class="tbl">
+        <thead><tr><th>Group</th><th>Can reach</th><th class="num">Users</th>{% if user.can_write %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+            {% for group in groups %}
+            <tr>
+                <td><a class="main-link" href="{% if user.can_write %}{% url 'users:group_edit' group.pk %}{% else %}{% url 'users:list' %}?group={{ group.pk }}{% endif %}">{{ group.name }}</a></td>
+                <td>{% if not group.limited %}Everything{% elif group.rule_count or group.internet %}Only {% if group.rule_count %}{{ group.rule_count }} destination{{ group.rule_count|pluralize }}{% endif %}{% if group.rule_count and group.internet %} and {% endif %}{% if group.internet %}the internet{% endif %}{% else %}Nothing{% endif %}</td>
+                <td class="num"><a href="{% url 'users:list' %}?group={{ group.pk }}">{{ group.user_count }}</a></td>
+                {% if user.can_write %}<td class="num"><button type="button" class="btn btn-stop btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-tone="danger" data-url="{% url 'users:group_delete' group.pk %}" data-title="Delete {{ group.name }}" data-body="Its users stay, without a group." data-label="Delete" data-working="Deleting">Delete</button></td>{% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty"><p>No groups yet. Add one for contractors, for example, and let them reach only the machines they work on.</p>{% if user.can_write %}<a class="btn btn-primary" href="{% url 'users:group_add' %}">Add group</a>{% endif %}</div>
+    {% endif %}
+</section>
+{% endblock %}

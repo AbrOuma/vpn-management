@@ -13,23 +13,19 @@ def default_expiry():
 def generate_token():
     """
     Generate a cryptographically secure random token.
-    secrets module is specifically designed for this —
-    never use random module for security tokens.
+    The random module must never be used for security tokens.
     """
     return secrets.token_urlsafe(48)
 
 
 class DeviceInvite(models.Model):
     """
-    A signed, expiring, single-use link that delivers the
-    WireGuard config to the end user.
+    An expiring, single-use link that delivers the WireGuard config to
+    the person who owns the device.
 
-    When an admin adds a device, this record is created and
-    an email is sent to the user with a link containing the token.
-    The user clicks the link, downloads their config or scans
-    the QR code, and the token is marked as used.
-
-    After that the link stops working — it cannot be replayed.
+    Opening the link shows a button. Pressing it marks the link as used and
+    shows the config in that browser only. Mail scanners that open links
+    therefore do not use them up.
     """
 
     class Status(models.TextChoices):
@@ -86,14 +82,14 @@ class DeviceInvite(models.Model):
             self.expires_at > timezone.now()
         )
 
-    def mark_used(self, ip_address=None):
-        """Call this when the user redeems the invite."""
-        self.status = self.Status.USED
-        self.used_at = timezone.now()
-        self.used_ip = ip_address
-        self.save(update_fields=['status', 'used_at', 'used_ip'])
+    @property
+    def display_status(self):
+        if self.status == self.Status.PENDING and not self.is_valid:
+            return 'Expired'
+        return self.get_status_display()
 
-    def revoke(self):
-        """Call this when an admin cancels the invite."""
-        self.status = self.Status.REVOKED
-        self.save(update_fields=['status'])
+    def mark_used(self, ip_address=None) -> bool:
+        """Returns False when someone else used the link a moment earlier."""
+        return bool(DeviceInvite.objects.filter(pk=self.pk, status=self.Status.PENDING).update(
+            status=self.Status.USED, used_at=timezone.now(), used_ip=ip_address
+        ))

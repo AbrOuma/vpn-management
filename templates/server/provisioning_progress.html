@@ -1,163 +1,35 @@
 {% extends 'base_dashboard.html' %}
 
-{% block title %}Provisioning {{ server.name }} - WireGuard Manager{% endblock %}
+{% block title %}Setting up {{ server.name }} - {{ brand.name }}{% endblock %}
 
 {% block dashboard_content %}
-
-<div class="d-flex align-items-center gap-2 mb-4">
-    <div>
-        <h4 class="fw-bold mb-0">Provisioning {{ server.name }}</h4>
-        <small class="text-muted" id="statusLabel">Setting up your WireGuard server...</small>
-    </div>
+<div data-setup="{% url 'server:provisioning_status' server.pk %}" data-status="{{ server.provisioning_status }}">
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'server:list' %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>Servers</a>
+    <h1>{% if server.provisioning_status == 'provisioning' %}Setting up {{ server.name }}{% elif server.provisioning_status == 'failed' %}Setup of {{ server.name }} failed{% else %}{{ server.name }} is ready{% endif %}</h1>
+    <p>{% if server.provisioning_status == 'provisioning' %}This takes a few minutes. You can leave this page and come back.{% elif server.provisioning_status == 'failed' %}Nothing was changed on your other servers.{% else %}WireGuard is installed and running.{% endif %}</p>
+</div>
+{% if server.provisioning_status == 'provisioned' %}<div class="acts"><a class="btn btn-primary" href="{% url 'server:overview' server.pk %}">Open server</a></div>{% endif %}
 </div>
 
-<div class="row g-4">
-    <div class="col-md-8">
-
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <div class="d-flex align-items-center mb-3">
-                    <div id="spinner" class="spinner-border spinner-border-sm text-dark me-2"></div>
-                    <h6 class="fw-bold mb-0">Live Progress</h6>
-                </div>
-                <pre id="logOutput"
-                     class="bg-dark text-light rounded p-3 mb-0"
-                     style="min-height: 300px; font-size: 0.8rem; white-space: pre-wrap; overflow-y: auto; max-height: 500px;">Waiting for provisioning to start...</pre>
-            </div>
-        </div>
-
-        <div id="successCard" class="card border-0 shadow-sm border-success mt-4 d-none">
-            <div class="card-body p-4">
-                <div class="d-flex align-items-center gap-3">
-                    <i class="bi bi-check-circle-fill text-success fs-3"></i>
-                    <div>
-                        <h6 class="fw-bold mb-0">Provisioning complete!</h6>
-                        <small class="text-muted">
-                            Your WireGuard server is ready. Redirecting to overview...
-                        </small>
-                    </div>
-                    <a href="{% url 'server:overview' server.pk %}"
-                       class="btn btn-dark ms-auto">
-                        Go to Server Overview
-                    </a>
-                </div>
-            </div>
-        </div>
-
-        <div id="failedCard" class="card border-0 shadow-sm border-danger mt-4 d-none">
-            <div class="card-body p-4">
-                <div class="d-flex align-items-center gap-3">
-                    <i class="bi bi-x-circle-fill text-danger fs-3"></i>
-                    <div>
-                        <h6 class="fw-bold mb-0">Provisioning failed</h6>
-                        <small class="text-muted">
-                            Check the log above for the error. You can delete this
-                            server record and try again.
-                        </small>
-                    </div>
-                    <div class="ms-auto d-flex gap-2">
-                        <a href="{% url 'server:overview' server.pk %}"
-                           class="btn btn-outline-secondary btn-sm">
-                            View Server
-                        </a>
-                        <form method="post" action="{% url 'server:delete' server.pk %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-danger btn-sm">
-                                Delete and Retry
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
+{% if server.provisioning_status == 'failed' %}
+<div class="notice notice-fault" style="margin-bottom: var(--gap);">
+    <div><strong>The last line of the log says what went wrong</strong>
+    <p>{% if server.cloud %}A {{ server.cloud }} VM may exist and cost money. Destroy it below if you do not want to retry.{% else %}Fix the problem on the server, then try again.{% endif %} If the log ends without an error, the app was restarted during the setup.</p></div>
+    {% if user.can_write %}
+    <div class="acts flex-grow-0" style="flex-basis: auto;">
+        {% if server.ssh_host %}<form method="post" action="{% url 'server:retry_setup' server.pk %}">{% csrf_token %}<button class="btn btn-primary btn-sm" type="submit" data-working="Starting">Try again</button></form>{% endif %}
+        {% if server.cloud %}<a class="btn btn-stop btn-sm" href="{% url 'server:overview' server.pk %}#remove">Destroy VM</a>{% else %}
+        <button type="button" class="btn btn-stop btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-tone="danger" data-url="{% url 'server:delete' server.pk %}" data-type-name="{{ server.name }}"
+                data-title="Delete {{ server.name }}" data-body="The entry is removed from the app." data-label="Delete" data-working="Deleting">Delete</button>{% endif %}
     </div>
-
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <h6 class="fw-bold mb-3">Server Details</h6>
-                <table class="table table-sm mb-0">
-                    <tr>
-                        <td class="text-muted">Name</td>
-                        <td>{{ server.name }}</td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Host</td>
-                        <td><code>{{ server.ssh_host|default:"Pending..." }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Interface</td>
-                        <td><code>{{ server.interface_name }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Listen Port</td>
-                        <td><code>{{ server.listen_port }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">VPN Subnet</td>
-                        <td><code>{{ server.vpn_subnet }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Status</td>
-                        <td id="statusBadge">
-                            <span class="badge bg-warning text-dark">Provisioning</span>
-                        </td>
-                    </tr>
-                </table>
-            </div>
-        </div>
-    </div>
+    {% endif %}
 </div>
+{% endif %}
 
-<script>
-(function () {
-    const logEl       = document.getElementById('logOutput');
-    const spinner     = document.getElementById('spinner');
-    const statusLabel = document.getElementById('statusLabel');
-    const statusBadge = document.getElementById('statusBadge');
-    const successCard = document.getElementById('successCard');
-    const failedCard  = document.getElementById('failedCard');
-    const statusUrl   = '{% url "server:provisioning_status" server.pk %}';
-    const overviewUrl = '{% url "server:overview" server.pk %}';
-
-    let lastLog = '';
-    let pollInterval;
-
-    function poll() {
-        fetch(statusUrl)
-            .then(r => r.json())
-            .then(data => {
-                if (data.log !== lastLog) {
-                    lastLog           = data.log;
-                    logEl.textContent = data.log || 'Waiting...';
-                    logEl.scrollTop   = logEl.scrollHeight;
-                }
-
-                if (data.status === 'provisioned') {
-                    clearInterval(pollInterval);
-                    spinner.classList.add('d-none');
-                    statusLabel.textContent = 'Provisioning complete!';
-                    statusBadge.innerHTML   = '<span class="badge bg-success">Provisioned</span>';
-                    successCard.classList.remove('d-none');
-                    setTimeout(() => { window.location.href = overviewUrl; }, 4000);
-
-                } else if (data.status === 'failed') {
-                    clearInterval(pollInterval);
-                    spinner.classList.add('d-none');
-                    statusLabel.textContent = 'Provisioning failed.';
-                    statusBadge.innerHTML   = '<span class="badge bg-danger">Failed</span>';
-                    failedCard.classList.remove('d-none');
-                }
-            })
-            .catch(() => {
-                // Network hiccup - keep polling
-            });
-    }
-
-    pollInterval = setInterval(poll, 2000);
-    poll();
-})();
-</script>
-
+<section class="panel">
+    <div class="panel-head"><h2>Setup log</h2>{% if server.provisioning_status == 'provisioning' %}<span class="spinner-border spinner-border-sm" role="status"><span class="visually-hidden">Working</span></span>{% endif %}</div>
+    <pre class="log" tabindex="0">{{ server.provisioning_log|default:'Starting...' }}</pre>
+</section>
+</div>
 {% endblock %}

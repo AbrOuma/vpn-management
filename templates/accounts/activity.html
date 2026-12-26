@@ -1,0 +1,21 @@
+{% extends 'base_dashboard.html' %}
+
+{% block title %}Activity - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div><h1>Activity</h1><p>Every change made by an admin, the API or the app itself.</p></div></div>
+<section class="panel">
+    <form class="filters" method="get" role="search">
+        <input type="search" class="form-control" name="q" value="{{ query }}" placeholder="Action, target or admin" aria-label="Search activity">
+        <button class="btn btn-plain" type="submit">Search</button>
+    </form>
+    {% include 'accounts/_activity_table.html' with logs=page.object_list %}
+    {% if page.paginator.num_pages > 1 %}
+    <nav class="pager" aria-label="Pages">
+        {% if page.has_previous %}<a href="?q={{ query|urlencode }}&page={{ page.previous_page_number }}">Newer</a>{% else %}<span></span>{% endif %}
+        <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a href="?q={{ query|urlencode }}&page={{ page.next_page_number }}">Older</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

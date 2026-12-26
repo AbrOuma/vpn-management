@@ -1,318 +1,91 @@
 {% extends 'base_dashboard.html' %}
-{% load static %}
+{% load vpn %}
 
-{% block extra_css %}
-<style>
-@media (max-width: 768px) {
-    /* Traffic stat cards: 2 per row on mobile */
-    .traffic-grid .col-md-3 {
-        flex: 0 0 50%;
-        max-width: 50%;
-    }
-}
-</style>
-{% endblock %}
-
-{% block title %}{{ device.name }} - WireGuard Manager{% endblock %}
+{% block title %}{{ device.name }} - {{ brand.name }}{% endblock %}
 
 {% block dashboard_content %}
-<div class="p-3 p-md-4">
-
-<div class="d-flex align-items-center gap-2 mb-4">
-    <a href="{% url 'devices:list' %}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i>
-    </a>
+<div data-live="{% url 'devices:status_poll' %}{% if device.server %}?server={{ device.server.pk }}{% endif %}">
+<div data-device="{{ device.pk }}">
+<div class="page-head">
     <div>
-        <h4 class="fw-bold mb-0">{{ device.name }}</h4>
-        <small class="text-muted">{{ device.get_device_type_display }}</small>
+        <a class="crumb" href="{% if device.server %}{% url 'server:overview' device.server.pk %}{% else %}{% url 'devices:list' %}{% endif %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>{{ device.server.name|default:'Devices' }}</a>
+        <h1>{{ device.name }}</h1>
+        <p>{% status device.display_status %}<span class="problem" data-f="problem">{{ device.sync_problem }}</span></p>
     </div>
-</div>
-
-<div class="row g-4">
-
-    <!-- Device Information -->
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <h6 class="fw-bold mb-3">Device Information</h6>
-                <table class="table table-sm">
-                    <tr>
-                        <td class="text-muted">Name</td>
-                        <td>{{ device.name }}</td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Owner</td>
-                        <td>
-                            {% if device.user %}
-                                <a href="{% url 'users:detail' device.user.pk %}">
-                                    {{ device.user.full_name }}
-                                </a>
-                            {% else %}
-                                <span class="fst-italic text-muted">Unassigned</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">IP Address</td>
-                        <td><code>{{ device.ip_address }}</code></td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Status</td>
-                        <td>
-                            {% if device.status == 'active' %}
-                                {% if device.is_online %}
-                                    <span class="badge bg-success">Online</span>
-                                {% else %}
-                                    <span class="badge bg-secondary">Active</span>
-                                {% endif %}
-                            {% elif device.status == 'disabled' %}
-                                <span class="badge bg-warning text-dark">Disabled</span>
-                            {% else %}
-                                <span class="badge bg-danger">Revoked</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Last Handshake</td>
-                        <td>
-                            {% if device.last_handshake %}
-                                {{ device.last_handshake|timesince }} ago
-                            {% else %}
-                                Never
-                            {% endif %}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted">Created</td>
-                        <td>{{ device.created_at|date:"d M Y" }}</td>
-                    </tr>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Actions -->
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <h6 class="fw-bold mb-3">Actions</h6>
-                <div class="d-grid gap-2">
-
-                    <a href="{% url 'devices:edit' device.pk %}" class="btn btn-outline-dark">
-                        <i class="bi bi-pencil me-2"></i>Edit Device
-                    </a>
-
-                    {% if device.status == 'active' %}
-                        <button type="button" class="btn btn-warning"
-                                data-bs-toggle="modal" data-bs-target="#disableModal">
-                            <i class="bi bi-pause-circle me-2"></i>Disable Device
-                        </button>
-                    {% elif device.status == 'disabled' %}
-                        <button type="button" class="btn btn-success"
-                                data-bs-toggle="modal" data-bs-target="#enableModal">
-                            <i class="bi bi-play-circle me-2"></i>Enable Device
-                        </button>
-                    {% endif %}
-
-                    {% if device.status != 'revoked' %}
-                        <button type="button" class="btn btn-outline-danger"
-                                data-bs-toggle="modal" data-bs-target="#revokeModal">
-                            <i class="bi bi-x-circle me-2"></i>Revoke Device
-                        </button>
-                    {% endif %}
-
-                    <button type="button" class="btn btn-danger"
-                            data-bs-toggle="modal" data-bs-target="#deleteModal">
-                        <i class="bi bi-trash me-2"></i>Delete Device
-                    </button>
-
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Traffic Stats -->
-    {% if device.status == 'active' %}
-    <div class="col-12">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <h6 class="fw-bold mb-0">
-                        <i class="bi bi-activity me-2"></i>Traffic Stats
-                    </h6>
-                    <span class="d-flex align-items-center gap-2">
-                        <span id="traffic-status" class="text-muted small">Loading...</span>
-                        <span id="pulse" class="rounded-circle" style="width:8px;height:8px;background:#d1d5db;display:inline-block;"></span>
-                    </span>
-                </div>
-
-                <div class="row g-3 traffic-grid">
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 rounded-3" style="background:#f0fdf4;border:1px solid #bbf7d0;">
-                            <p class="text-muted small mb-1">
-                                <i class="bi bi-arrow-down-circle me-1 text-success"></i>Received
-                            </p>
-                            <p class="fw-bold fs-5 mb-0" style="color:#166534;" id="stat-received">-</p>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 rounded-3" style="background:#eff6ff;border:1px solid #bfdbfe;">
-                            <p class="text-muted small mb-1">
-                                <i class="bi bi-arrow-up-circle me-1 text-primary"></i>Sent
-                            </p>
-                            <p class="fw-bold fs-5 mb-0" style="color:#1e40af;" id="stat-sent">-</p>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 rounded-3" style="background:#fafafa;border:1px solid #e5e7eb;">
-                            <p class="text-muted small mb-1">
-                                <i class="bi bi-clock-history me-1"></i>Last Handshake
-                            </p>
-                            <p class="fw-bold mb-0 text-dark" style="font-size:0.85rem;" id="stat-handshake">-</p>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 rounded-3" style="background:#fafafa;border:1px solid #e5e7eb;">
-                            <p class="text-muted small mb-1">
-                                <i class="bi bi-geo me-1"></i>Endpoint
-                            </p>
-                            <p class="fw-bold mb-0 text-dark font-monospace" style="font-size:0.82rem;word-break:break-all;" id="stat-endpoint">-</p>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
+    {% if user.can_write %}
+    <div class="acts">
+        <a class="btn btn-plain" href="{% url 'devices:edit' device.pk %}">Edit</a>
+        {% if device.status == 'active' %}
+        <button type="button" class="btn btn-plain" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{% url 'devices:disable' device.pk %}" data-title="Disable {{ device.name }}" data-body="It is disconnected right away. You can enable it again later." data-label="Disable" data-working="Disabling">Disable</button>
+        {% elif device.status == 'disabled' %}
+        <form method="post" action="{% url 'devices:enable' device.pk %}">{% csrf_token %}<button type="submit" class="btn btn-primary" data-working="Enabling">Enable</button></form>
+        {% endif %}
+        <div class="dropdown">
+            <button type="button" class="btn btn-plain dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">More</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                {% if device.status != 'revoked' %}<li><button type="button" class="dropdown-item item-stop" data-bs-toggle="modal" data-bs-target="#confirmModal" data-tone="danger" data-url="{% url 'devices:revoke' device.pk %}" data-title="Revoke {{ device.name }}" data-body="It is disconnected right away and can never be enabled again. Use this for a lost or stolen device." data-label="Revoke" data-working="Revoking">Revoke<span>Block it for good but keep the record. For a lost or stolen device.</span></button></li>{% endif %}
+                <li><button type="button" class="dropdown-item item-stop" data-bs-toggle="modal" data-bs-target="#confirmModal" data-tone="danger" data-url="{% url 'devices:delete' device.pk %}" data-title="Delete {{ device.name }}" data-body="It is disconnected right away, its record is deleted and {{ device.ip_address }} becomes free." data-label="Delete" data-working="Deleting">Delete<span>Remove it and its history, and free the address.</span></button></li>
+            </ul>
         </div>
     </div>
     {% endif %}
-
 </div>
 
-<!-- Enable Modal -->
-<div class="modal fade" id="enableModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold">Enable Device</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p>Enable <strong>{{ device.name }}</strong>?</p>
-                <p class="text-muted small mb-0">
-                    The device will be re-added to the VPN server and the user
-                    will be able to connect again.
-                </p>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form method="post" action="{% url 'devices:enable' device.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-success modal-submit-btn">
-                        <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                        <span class="btn-label"><i class="bi bi-play-circle me-1"></i>Enable</span>
-                    </button>
-                </form>
-            </div>
+<dl class="readings">
+    <div><dt>VPN address</dt><dd>{{ device.ip_address }}</dd></div>
+    <div><dt>Last connection</dt><dd>{% live_ago device.last_contact %}</dd></div>
+    <div><dt>Received from device</dt><dd data-f="received">{{ device.bytes_received|traffic }}</dd></div>
+    <div><dt>Sent to device</dt><dd data-f="sent">{{ device.bytes_sent|traffic }}</dd></div>
+    <div><dt>Connects from</dt><dd data-f="endpoint">{{ device.endpoint|default:'None' }}</dd></div>
+</dl>
+
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><h2>Details</h2></div>
+        <div class="panel-body">
+            <dl class="facts">
+                <dt>Owner</dt><dd>{% if device.user %}<a href="{% url 'users:detail' device.user.pk %}">{{ device.user.full_name }}</a>{% else %}<span class="muted">No owner</span>{% endif %}</dd>
+                <dt>Type</dt><dd>{{ device.get_device_type_display }}</dd>
+                <dt>Server</dt><dd>{% if device.server %}<a href="{% url 'server:overview' device.server.pk %}">{{ device.server.name }}</a>{% endif %}</dd>
+                {% if device.has_config %}<dt>Traffic through the VPN</dt><dd>{{ device.effective_traffic.label }}</dd>{% endif %}
+                {% if device.limited_group %}<dt>Can reach</dt><dd>Only what the group <a href="{% url 'users:groups' %}">{{ device.limited_group.name }}</a> allows</dd>{% endif %}
+                {% if device.last_day %}<dt>Last day with access</dt><dd>{{ device.last_day|date:'j M Y' }}{% if device.last_day != device.access_until %}, set for the owner{% endif %}</dd>{% endif %}
+                {% if device.extra_networks %}<dt>Networks behind it</dt><dd>{{ device.extra_networks|join:', ' }}</dd>{% endif %}
+                <dt>Public key</dt><dd><code>{{ device.public_key }}</code></dd>
+                <dt>Preshared key</dt><dd>{{ device.preshared_key_encrypted|yesno:'In use,Not used' }}</dd>
+                <dt>Added</dt><dd>{{ device.created_at|date:'j M Y' }}{% if device.imported %}, imported from the server{% endif %}</dd>
+            </dl>
         </div>
-    </div>
-</div>
-
-<!-- Disable Modal -->
-<div class="modal fade" id="disableModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold">Disable Device</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p>Disable <strong>{{ device.name }}</strong>?</p>
-                <p class="text-muted small mb-0">
-                    The user will lose VPN access immediately. You can re-enable it at any time.
-                </p>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form method="post" action="{% url 'devices:disable' device.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-warning modal-submit-btn">
-                        <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                        <span class="btn-label"><i class="bi bi-pause-circle me-1"></i>Disable</span>
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Revoke Modal -->
-<div class="modal fade" id="revokeModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold text-danger">Revoke Device</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p>Revoke <strong>{{ device.name }}</strong>?</p>
-                <div class="alert alert-warning mb-0">
-                    <i class="bi bi-exclamation-triangle me-2"></i>
-                    Revoking is permanent. The device will be blocked but stays in
-                    the database for records. To fully remove it use Delete instead.
+    </section>
+    <section class="panel">
+        <div class="panel-head"><h2>Set up this device</h2></div>
+        <div class="panel-body">
+            {% if not device.has_config %}
+            <p class="mb-0">This peer was imported, so its private key exists only on the device. The app can manage its access but cannot create a config for it.</p>
+            {% elif not device.has_access %}
+            <p class="mb-0">This device has no access, so there is nothing to set up.</p>
+            {% else %}
+                {% if device.user %}
+                <p>A setup link works once and expires after 48 hours.
+                {% if invite %}<br><span class="muted">Last link: {{ invite.display_status|lower }}, sent {{ invite.created_at|ago }}.</span>{% endif %}</p>
+                {% else %}
+                <p>Create a setup link to send to someone, or use the config directly.</p>
+                {% endif %}
+                {% if user.can_write %}
+                <div class="acts">
+                    {% if device.user and email_works %}<form method="post" action="{% url 'devices:send_link' device.pk %}">{% csrf_token %}<button type="submit" class="btn btn-primary" data-working="Sending">Email setup link</button></form>{% endif %}
+                    <form method="post" action="{% url 'devices:link' device.pk %}">{% csrf_token %}<button type="submit" class="btn {% if device.user and email_works %}btn-plain{% else %}btn-primary{% endif %}" data-no-wait>Copy setup link</button></form>
+                    <form method="post" action="{% url 'devices:config' device.pk %}">{% csrf_token %}<button type="submit" class="btn btn-plain" data-no-wait>Show config and QR code</button></form>
                 </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form method="post" action="{% url 'devices:revoke' device.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-danger modal-submit-btn">
-                        <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                        <span class="btn-label"><i class="bi bi-x-circle me-1"></i>Revoke</span>
-                    </button>
-                </form>
-            </div>
+                {% endif %}
+            {% endif %}
         </div>
-    </div>
+    </section>
 </div>
-
-<!-- Delete Modal -->
-<div class="modal fade" id="deleteModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold text-danger">Delete Device</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p>Permanently delete <strong>{{ device.name }}</strong>?</p>
-                <div class="alert alert-danger mb-0">
-                    <i class="bi bi-trash me-2"></i>
-                    This will delete the device from the database, remove it from
-                    the VPN server, and return IP <code>{{ device.ip_address }}</code>
-                    to the pool. This cannot be undone.
-                </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form method="post" action="{% url 'devices:delete' device.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-danger modal-submit-btn">
-                        <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                        <span class="btn-label"><i class="bi bi-trash me-1"></i>Yes, Delete Permanently</span>
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
+<section class="panel">
+    <div class="panel-head"><h2>Data in the last 30 days</h2>{% if usage.any %}<span class="muted">{{ usage.received|traffic }} from device, {{ usage.sent|traffic }} to device</span>{% endif %}</div>
+    {% include 'partials/usage_chart.html' with whose='device' %}
+</section>
 </div>
-
-<script src="{% static 'js/modals.js' %}"></script>
-{% if device.status == 'active' %}
-<script>
-    window.TRAFFIC_URL = "{% url 'devices:traffic' device.pk %}";
-</script>
-<script src="{% static 'js/device-detail.js' %}"></script>
-{% endif %}
-
 </div>
 {% endblock %}

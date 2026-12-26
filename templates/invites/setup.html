@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block title %}Set up {{ device.name }}{% endblock %}
+
+{% block content %}
+{% include 'portal/_bar.html' %}
+<main class="solo solo-wide">
+    <h1 class="mb-4">Set up {{ device.name }}</h1>
+    <ol class="steps">
+        <li>
+            <h2 class="mb-2">Install WireGuard</h2>
+            <div class="acts">
+                <a class="btn btn-plain" href="https://download.wireguard.com/windows-client/wireguard-installer.exe" rel="noopener">Windows</a>
+                <a class="btn btn-plain" href="https://apps.apple.com/app/wireguard/id1451685025" target="_blank" rel="noopener">macOS</a>
+                <a class="btn btn-plain" href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank" rel="noopener">iPhone</a>
+                <a class="btn btn-plain" href="https://play.google.com/store/apps/details?id=com.wireguard.android" target="_blank" rel="noopener">Android</a>
+                <a class="btn btn-plain" href="https://www.wireguard.com/install/" target="_blank" rel="noopener">Linux</a>
+            </div>
+        </li>
+        <li>
+            <h2 class="mb-2">Add the tunnel</h2>
+            <div class="split" style="grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));">
+                <div><h3>On a phone</h3><p>Tap + and choose Scan from QR code.</p><img class="qr" src="{{ qr_code }}" alt="QR code with your VPN config"></div>
+                <div><h3>On a computer, or on this phone</h3><p>Download the file, then import it in WireGuard with Import tunnel from file.</p><a class="btn btn-primary" href="{% url 'invites:download' invite.token %}">Download config</a></div>
+            </div>
+        </li>
+        <li>
+            <h2 class="mb-2">Connect</h2>
+            <p class="mb-0">Switch the tunnel on. WireGuard shows it as active. Use this config on one device only.</p>
+        </li>
+    </ol>
+</main>
+{% endblock %}

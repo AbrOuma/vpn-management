@@ -1,0 +1,7 @@
+<tr data-row>
+    <td>{% for hidden in rule.hidden_fields %}{% if hidden.name != 'DELETE' %}{{ hidden }}{% endif %}{% endfor %}{{ rule.description }}{% if rule.description.errors %}<div class="invalid-feedback d-block">{{ rule.description.errors.0 }}</div>{% endif %}</td>
+    <td>{{ rule.destination }}{% if rule.destination.errors %}<div class="invalid-feedback d-block">{{ rule.destination.errors.0 }}</div>{% endif %}</td>
+    <td>{{ rule.protocol }}{% if rule.protocol.errors %}<div class="invalid-feedback d-block">{{ rule.protocol.errors.0 }}</div>{% endif %}</td>
+    <td>{{ rule.ports }}{% if rule.ports.errors %}<div class="invalid-feedback d-block">{{ rule.ports.errors.0 }}</div>{% endif %}</td>
+    <td class="num"><span hidden>{{ rule.DELETE }}</span><button type="button" class="btn btn-stop btn-sm" data-row-remove aria-label="Remove this destination">Remove</button></td>
+</tr>

@@ -1,0 +1,20 @@
+{% load vpn %}
+<table class="tbl">
+    <thead>
+        <tr><th>Server</th><th>WireGuard</th><th class="num">Online</th><th class="hide-sm">VPN network</th><th class="hide-sm">Endpoint</th><th class="hide-sm">Last check</th></tr>
+    </thead>
+    <tbody>
+        {% for server in servers %}
+        {% with health=server.health %}
+        <tr data-server-live="{{ server.pk }}">
+            <td><a class="main-link" href="{% if server.is_ready %}{% url 'server:overview' server.pk %}{% else %}{% url 'server:provisioning_progress' server.pk %}{% endif %}">{{ server.name }}</a></td>
+            <td>{% server_state server %}</td>
+            <td class="num nowrap"><strong data-f="online">{{ health.peers_online }}</strong> <span class="muted">of {{ server.device_total }}</span></td>
+            <td class="hide-sm nowrap">{{ server.network }}</td>
+            <td class="hide-sm">{{ server.public_ip|default:server.ssh_host }}:{{ server.listen_port }}</td>
+            <td class="hide-sm nowrap">{% live_ago health.checked_at 'checked' %}</td>
+        </tr>
+        {% endwith %}
+        {% endfor %}
+    </tbody>
+</table>

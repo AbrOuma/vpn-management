@@ -1,19 +1,11 @@
-{% extends 'base.html' %}
+{% extends 'base_door.html' %}
 
-{% block title %}Link Invalid - WireGuard VPN{% endblock %}
+{% block title %}Link not available{% endblock %}
 
-{% block content %}
-<div class="min-vh-100 d-flex align-items-center justify-content-center">
-    <div class="text-center">
-        <i class="bi bi-exclamation-triangle"
-           style="font-size: 3rem; color: #dc3545;"></i>
-        <h4 class="fw-bold mt-3">This link is no longer valid</h4>
-        <p class="text-muted">
-            {{ reason }}
-        </p>
-        <p class="text-muted small">
-            Contact your network administrator to get a new invite link.
-        </p>
-    </div>
-</div>
+
+{% block door %}
+<i class="door-icon bi bi-link-45deg" aria-hidden="true"></i>
+<h1>This link does not work</h1>
+<p>{{ reason }}</p>
+<p class="mb-0">You can get a new one in the <a href="{% url 'portal:login' %}">VPN portal</a>, or ask your administrator.</p>
 {% endblock %}

@@ -1,0 +1,7 @@
+<header class="portal-bar"><div>
+    <span class="brand"><img src="{{ brand.logo }}" alt=""><span>{{ brand.name }}</span></span>
+    {% if vpnuser %}
+    <span class="who">{{ vpnuser.email }}</span>
+    <form method="post" action="{% url 'portal:logout' %}">{% csrf_token %}<button type="submit" class="btn btn-plain btn-sm" data-no-wait>Sign out</button></form>
+    {% endif %}
+</div></header>

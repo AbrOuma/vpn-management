@@ -1,251 +1,64 @@
 {% extends 'base_dashboard.html' %}
 
-{% block title %}Import Devices - {{ server.name }}{% endblock %}
+{% block title %}Import peers - {{ server.name }}{% endblock %}
 
 {% block dashboard_content %}
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'server:overview' server.pk %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>{{ server.name }}</a>
+    <h1>Import peers</h1>
+    <p>Bring peers that already exist on the server into the app. Their keys, LAN routes and connections stay as they are.</p>
+</div></div>
 
-<div class="d-flex align-items-center gap-2 mb-4">
-    <a href="{% url 'server:overview' server.pk %}"
-       class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-    <div>
-        <h4 class="fw-bold mb-0">Import Devices</h4>
-        <small class="text-muted">{{ server.name }} - {{ server.ssh_host }}</small>
-    </div>
-</div>
+{% if error %}<div class="notice notice-danger"><div>{{ error }}</div></div>{% endif %}
 
-{% if error %}
-    <div class="alert alert-danger">
-        <i class="bi bi-exclamation-triangle me-2"></i>{{ error }}
-    </div>
-{% endif %}
-
-{% if not new_peers and not existing_peers %}
-
-    {% if source_label %}
-        <div class="alert alert-warning">
-            <i class="bi bi-info-circle me-2"></i>
-            No devices found in the config from <strong>{{ source_label }}</strong>.
-            The config may be empty or contain only the interface section.
+{% if read %}
+<section class="panel">
+    <div class="panel-head">
+        <div><h2>{{ rows|length }} peer{{ rows|length|pluralize }} found in {{ source }}</h2><p>{{ new_count }} can be imported.</p></div>
+        <div class="acts">
+            <a class="btn btn-plain" href="{% url 'server:import' server.pk %}">Use another source</a>
+            {% if new_count %}<form method="post" action="{% url 'server:import_commit' server.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit" data-working="Importing">Import {{ new_count }} peer{{ new_count|pluralize }}</button></form>{% endif %}
         </div>
+    </div>
+    {% if rows %}
+    <table class="tbl">
+        <thead><tr><th>VPN address</th><th>Name</th><th class="hide-sm">Networks behind it</th><th class="hide-sm">Public key</th><th>Result</th></tr></thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="nowrap">{{ row.address|default:'None' }}</td>
+                <td>{{ row.peer.name|default:'No name' }}</td>
+                <td class="hide-sm">{{ row.routes|default:'None' }}</td>
+                <td class="hide-sm"><code title="{{ row.peer.public_key }}">{{ row.peer.public_key|truncatechars:16 }}</code></td>
+                <td>{% if row.known %}<span class="muted">Already imported</span>{% elif not row.usable %}<span class="problem">No address in {{ server.network }}</span>{% else %}Will be imported{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty"><p class="mb-0">There are no peers in this config.</p></div>
     {% endif %}
-
-    <div class="row g-4">
-
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h6 class="fw-bold mb-1">
-                        <i class="bi bi-upload me-2"></i>Upload Config File
-                    </h6>
-                    <p class="text-muted small mb-3">
-                        Download your config from the server and upload it here.
-                    </p>
-                    <form method="post"
-                          action="{% url 'server:import' server.pk %}"
-                          enctype="multipart/form-data"
-                          class="submit-form">
-                        {% csrf_token %}
-                        <div class="mb-3">
-                            <input type="file"
-                                   name="config_file"
-                                   class="form-control"
-                                   accept=".conf">
-                        </div>
-                        <button type="submit" class="btn btn-dark w-100 submit-btn">
-                            <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                            <span class="btn-label">
-                                <i class="bi bi-search me-1"></i>Preview Devices
-                            </span>
-                        </button>
-                    </form>
-                    <div class="mt-3 p-3 bg-light rounded">
-                        <small class="text-muted">
-                            To download config from GCP:<br>
-                            <code>scp {{ server.ssh_user }}@{{ server.ssh_host }}:/etc/wireguard/{{ server.interface_name }}.conf ./{{ server.interface_name }}.conf</code>
-                        </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h6 class="fw-bold mb-1">
-                        <i class="bi bi-server me-2"></i>Import Directly from Server
-                    </h6>
-                    <p class="text-muted small mb-3">
-                        Connects to <code>{{ server.ssh_host }}</code> via SSH and reads
-                        <code>/etc/wireguard/{{ server.interface_name }}.conf</code> automatically.
-                    </p>
-                    <a href="{% url 'server:import' server.pk %}?from_server=1"
-                       class="btn btn-outline-dark w-100 ssh-import-btn">
-                        <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                        <span class="btn-label">
-                            <i class="bi bi-lightning me-1"></i>Import from Server
-                        </span>
-                    </a>
-                    <div class="mt-3 p-3 bg-light rounded">
-                        <small class="text-muted">
-                            SSH user: <code>{{ server.ssh_user }}</code><br>
-                            Key: <code>{{ server.ssh_key_path }}</code>
-                        </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
+</section>
 {% else %}
-
-    <div class="row g-4">
-        <div class="col-md-8">
-
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body p-4">
-                    <h6 class="fw-bold mb-3">
-                        <span class="badge bg-success me-2">{{ new_peers|length }}</span>
-                        New devices ready to import
-                    </h6>
-                    {% if new_peers %}
-                        <table class="table table-sm mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>#</th>
-                                    <th>IP Address</th>
-                                    <th>Public Key</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for peer in new_peers %}
-                                <tr>
-                                    <td>{{ forloop.counter }}</td>
-                                    <td><code>{{ peer.ip_address }}</code></td>
-                                    <td>
-                                        <small class="font-monospace text-muted">
-                                            {{ peer.public_key|truncatechars:28 }}
-                                        </small>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    {% else %}
-                        <p class="text-muted mb-0">No new devices found.</p>
-                    {% endif %}
-                </div>
-            </div>
-
-            {% if existing_peers %}
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-4">
-                    <h6 class="fw-bold mb-3">
-                        <span class="badge bg-secondary me-2">{{ existing_peers|length }}</span>
-                        Already in database - will be skipped
-                    </h6>
-                    <table class="table table-sm mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>IP Address</th>
-                                <th>Public Key</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for peer in existing_peers %}
-                            <tr>
-                                <td><code>{{ peer.ip_address }}</code></td>
-                                <td>
-                                    <small class="font-monospace text-muted">
-                                        {{ peer.public_key|truncatechars:28 }}
-                                    </small>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            {% endif %}
-
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><h2>Read from the server</h2></div>
+        <div class="panel-body">
+            <p>Connects to {{ server.ssh_host }} and reads the peers on {{ server.interface_name }}. This is the best choice, because it shows what is in use right now.</p>
+            <form method="get"><input type="hidden" name="from_server" value="1"><button class="btn btn-primary" type="submit">Read peers</button></form>
         </div>
-
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-4">
-                    <h6 class="fw-bold mb-3">Confirm Import</h6>
-                    <div class="mb-4">
-                        <div class="d-flex justify-content-between mb-1">
-                            <small class="text-muted">Server</small>
-                            <small>{{ server.name }}</small>
-                        </div>
-                        <div class="d-flex justify-content-between mb-1">
-                            <small class="text-muted">Source</small>
-                            <small>{{ source_label }}</small>
-                        </div>
-                        <div class="d-flex justify-content-between mb-1">
-                            <small class="text-muted">To import</small>
-                            <small class="text-success fw-bold">{{ new_peers|length }} devices</small>
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <small class="text-muted">To skip</small>
-                            <small class="text-secondary">{{ existing_peers|length }} devices</small>
-                        </div>
-                    </div>
-
-                    {% if new_peers %}
-                        <form method="post"
-                              action="{% url 'server:import_commit' server.pk %}"
-                              class="submit-form">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-dark w-100 submit-btn">
-                                <span class="spinner d-none spinner-border spinner-border-sm me-1"></span>
-                                <span class="btn-label">
-                                    <i class="bi bi-download me-1"></i>Import {{ new_peers|length }} Devices
-                                </span>
-                            </button>
-                        </form>
-                    {% endif %}
-
-                    <a href="{% url 'server:import' server.pk %}"
-                       class="btn btn-outline-secondary w-100 mt-2">
-                        <i class="bi bi-arrow-left me-1"></i>Upload Different File
-                    </a>
-                </div>
-            </div>
+    </section>
+    <section class="panel">
+        <div class="panel-head"><h2>Upload a config file</h2></div>
+        <div class="panel-body">
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <label class="form-label" for="configFile">WireGuard config</label>
+                <input class="form-control mb-3" type="file" id="configFile" name="config_file" accept=".conf,.txt" required>
+                <button class="btn btn-plain" type="submit" data-working="Reading">Preview peers</button>
+            </form>
         </div>
-    </div>
-
+    </section>
+</div>
 {% endif %}
-
-<script>
-(function () {
-    // Loading state for form submit buttons
-    document.querySelectorAll('.submit-form').forEach(function (form) {
-        form.addEventListener('submit', function () {
-            const btn     = form.querySelector('.submit-btn');
-            const spinner = btn.querySelector('.spinner');
-            const label   = btn.querySelector('.btn-label');
-            spinner.classList.remove('d-none');
-            label.classList.add('d-none');
-            btn.disabled = true;
-        });
-    });
-
-    // Loading state for the SSH import link
-    const sshBtn = document.querySelector('.ssh-import-btn');
-    if (sshBtn) {
-        sshBtn.addEventListener('click', function () {
-            const spinner = sshBtn.querySelector('.spinner');
-            const label   = sshBtn.querySelector('.btn-label');
-            spinner.classList.remove('d-none');
-            label.classList.add('d-none');
-            sshBtn.classList.add('disabled');
-        });
-    }
-})();
-</script>
-
 {% endblock %}

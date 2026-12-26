@@ -1,0 +1,11 @@
+{% extends 'base_door.html' %}
+
+{% block title %}Sign in - {{ brand.name }}{% endblock %}
+
+
+{% block door %}
+<i class="door-icon bi bi-laptop" aria-hidden="true"></i>
+<h1>Welcome, {{ vpnuser.full_name }}</h1>
+<p>Continue to see your devices. This link works once.</p>
+<form method="post">{% csrf_token %}<button type="submit" class="btn btn-primary w-100" data-working="Signing in">Continue</button></form>
+{% endblock %}

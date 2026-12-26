@@ -1,0 +1,24 @@
+{% load vpn %}
+<div class="map">
+    {% for block in map.blocks %}
+    <div class="map-block">
+        {% if map.blocks|length > 1 or map.partial %}<div class="map-name">{{ block.label }}</div>{% endif %}
+        <div class="map-axis" aria-hidden="true">{% for label in block.axis %}<span>{{ label }}</span>{% endfor %}</div>
+        <div class="map-grid">
+            {% for cell in block.cells %}{% if cell.device %}<a class="cell cell-{{ cell.kind }}" href="{% url 'devices:detail' cell.device.pk %}" data-device="{{ cell.device.pk }}" data-info="{{ cell.ip }} is {{ cell.device.name }}, {{ cell.kind|status_word|lower }}" aria-label="{{ cell.ip }} {{ cell.device.name }}"></a>{% else %}<span class="cell cell-{{ cell.kind }}" data-info="{{ cell.ip }}{% if cell.kind == 'server' %} is this server{% elif cell.kind == 'unknown' %} is an unknown peer{% if cell.name %} ({{ cell.name }}){% endif %}{% elif cell.kind == 'free' %} is free{% else %} is reserved{% endif %}"></span>{% endif %}{% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+    <div class="map-foot">
+        <span class="map-read">{{ map.used }} of {{ map.total }} addresses used{% if map.partial %}, showing the blocks in use{% endif %}</span>
+        <span class="legend">
+            <span><i class="cell cell-online"></i>Online</span>
+            <span><i class="cell cell-offline"></i>Offline</span>
+            <span><i class="cell cell-never"></i>Never connected</span>
+            <span><i class="cell cell-disabled"></i>Blocked</span>
+            <span><i class="cell cell-unknown"></i>Unknown</span>
+            <span><i class="cell cell-server"></i>Server</span>
+            <span><i class="cell"></i>Free</span>
+        </span>
+    </div>
+</div>

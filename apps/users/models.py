@@ -1,10 +1,16 @@
-from django.db import models
+import ipaddress
 import uuid
 
+from django.db import models
+from django.utils import timezone
 
 
-class Department(models.Model):
+
+class Group(models.Model):
     name       = models.CharField(max_length=100, unique=True)
+    # Users in a limited group only reach the destinations in its rules
+    limited    = models.BooleanField(default=False)
+    internet   = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -15,11 +21,39 @@ class Department(models.Model):
 
 
 
+class GroupRule(models.Model):
+    """One destination that a limited group may reach. Everything else is refused by the server."""
+
+    class Protocol(models.TextChoices):
+        ANY  = 'any',  'Any'
+        TCP  = 'tcp',  'TCP'
+        UDP  = 'udp',  'UDP'
+        PING = 'icmp', 'Ping'
+
+    group       = models.ForeignKey(Group, on_delete=models.CASCADE, related_name='rules')
+    destination = models.CharField(max_length=43)
+    protocol    = models.CharField(max_length=4, choices=Protocol.choices, default=Protocol.ANY)
+    ports       = models.CharField(max_length=100, blank=True)
+    description = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        ordering = ['pk']
+
+    def __str__(self):
+        ports = f' port {self.ports}' if self.ports else ''
+        return f'{self.destination} {self.get_protocol_display()}{ports}'
+
+    @property
+    def network(self):
+        return ipaddress.ip_network(self.destination)
+
+
+
 class VPNUser(models.Model):
     """
     A person who owns one or more VPN devices.
     This is NOT a Django auth user.
-    They never log into the dashboard — only into the self-service portal
+    They never log into the dashboard, only into the self-service portal
     via a magic link sent to their email.
     """
 
@@ -31,8 +65,8 @@ class VPNUser(models.Model):
     id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email      = models.EmailField(unique=True)
     full_name  = models.CharField(max_length=150)
-    department = models.ForeignKey(
-        Department,
+    group = models.ForeignKey(
+        Group,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -44,6 +78,7 @@ class VPNUser(models.Model):
                     choices=Status.choices,
                     default=Status.ACTIVE
                 )
+    access_until = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -56,12 +91,16 @@ class VPNUser(models.Model):
 
     @property
     def is_active(self):
-        return self.status == self.Status.ACTIVE
+        return self.status == self.Status.ACTIVE and not self.access_ended
 
     @property
-    def active_device_count(self):
-        """How many active devices this user has."""
-        return self.devices.filter(status='active').count()
+    def access_ended(self):
+        """The end date itself is the last day with access."""
+        return bool(self.access_until and timezone.localdate() > self.access_until)
+
+    @property
+    def display_status(self):
+        return 'ended' if self.status == self.Status.ACTIVE and self.access_ended else self.status
 
 
 class MagicLinkToken(models.Model):

@@ -1,0 +1,21 @@
+{% extends 'base_dashboard.html' %}
+
+{% block title %}Recovery codes - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div><h1>Save your recovery codes</h1><p>Two-step sign-in is on. These codes are shown only now.</p></div></div>
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><h2>Recovery codes</h2><button type="button" class="btn btn-plain btn-sm" data-copy="#codes">Copy</button></div>
+        <div class="panel-body">
+            <pre class="conf" id="codes">{% for code in codes %}{{ code }}{% if not forloop.last %}
+{% endif %}{% endfor %}</pre>
+            <a class="btn btn-primary mt-3" href="{% url 'accounts:settings' %}">I saved them</a>
+        </div>
+    </section>
+    <aside class="panel side">
+        <div class="panel-head"><h2>How they work</h2></div>
+        <div class="panel-body"><ul class="checks"><li>Use one in place of the 6 digits when you do not have your phone</li><li>Each code works once</li><li>Keep them in a password manager or printed, not on the same phone</li></ul></div>
+    </aside>
+</div>
+{% endblock %}

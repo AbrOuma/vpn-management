@@ -1,0 +1,3 @@
+# The same line endings on every computer. Scripts for Linux break with Windows ones.
+* text=auto eol=lf
+*.bat text eol=crlf

@@ -1,6 +1,6 @@
 # API Reference
 
-The WireGuard Manager REST API allows you to manage servers, devices, and users programmatically. All endpoints are available at `/api/v1/`.
+The VPN Manager REST API allows you to manage servers, devices, and users programmatically. All endpoints are available at `/api/v1/`.
 
 ---
 
@@ -27,6 +27,8 @@ POST /api/v1/auth/token/
 }
 ```
 
+An account with two-step sign-in also sends `"code"` with the current 6 digits.
+
 **Response:**
 
 ```json
@@ -51,8 +53,8 @@ Tokens can also be generated and revoked from the dashboard under **Settings -> 
 | Role | Access |
 |---|---|
 | `SUPER_ADMIN` | Full access to all endpoints |
-| `NETWORK_ADMIN` | Full access to all endpoints |
-| `READ_ONLY` | Read-only — `GET` requests only |
+| `NETWORK_ADMIN` | Everything except `/users/`, which manages admin accounts |
+| `READ_ONLY` | Read-only - `GET` requests only, and no access to device configs |
 
 All endpoints require authentication. Unauthenticated requests return `401`.
 
@@ -76,17 +78,19 @@ Returns all registered servers ordered by name.
     "id": 1,
     "name": "GCP Primary",
     "public_ip": "34.123.45.67",
-    "ssh_host": "34.123.45.67",
-    "ssh_user": "user",
     "interface_name": "wg0",
     "listen_port": 51820,
-    "vpn_subnet": "10.128.10.1/24",
+    "vpn_subnet": "10.128.10.0/24",
     "server_ip": "10.128.10.1",
     "address": "10.128.10.1/24",
     "public_key": "abc123...",
     "dns_servers": "1.1.1.1,8.8.8.8",
     "mtu": 1420,
-    "provisioning_status": "provisioned"
+    "provisioning_status": "provisioned",
+    "state": "up",
+    "sync_state": "synced",
+    "peers_online": 12,
+    "checked_at": "2026-12-25T08:00:00Z"
   }
 ]
 ```
@@ -121,13 +125,16 @@ Removes the server from the database only. The VM is not affected.
 POST /api/v1/servers/<id>/sync/
 ```
 
-Pushes all active device peers to the live WireGuard process on the server via SSH.
+Makes the server match the devices in the app without disconnecting anyone. Peers the app does not know are left alone and counted in `unknown_peers`.
 
 **Response:**
 
 ```json
 {
-  "status": "synced"
+  "status": "synced",
+  "peers": 24,
+  "removed": 1,
+  "unknown_peers": 0
 }
 ```
 
@@ -154,7 +161,11 @@ Checks whether WireGuard is running on the server and refreshes peer stats.
 ```json
 {
   "running": true,
-  "stats_updated": 12
+  "stats_updated": 24,
+  "peers_online": 12,
+  "sync_state": "synced",
+  "pending_changes": 0,
+  "unknown_peers": 0
 }
 ```
 
@@ -186,15 +197,49 @@ Staff users receive all devices. Non-staff users receive only their own devices.
     "id": "0d137bae-4f6c-4f07-a471-94a5ac58828e",
     "name": "John's Laptop",
     "device_type": "laptop",
-    "status": "ACTIVE",
+    "status": "active",
     "ip_address": "10.128.10.5",
     "public_key": "xyz789...",
+    "has_access": true,
+    "online": true,
     "server": 1,
-    "user": 3,
+    "server_name": "GCP Primary",
+    "user": "7c0e1f0e-52c5-4b57-9d0f-0f2c7f1d8a11",
+    "user_email": "john@example.com",
+    "traffic": "",
+    "access_until": null,
+    "last_handshake": "2026-12-25T08:00:00Z",
+    "last_seen": "2026-12-25T08:01:40Z",
+    "bytes_received": 1048576,
+    "bytes_sent": 2097152,
     "created_at": "2025-01-15T10:30:00Z"
   }
 ]
 ```
+
+---
+
+### Create device
+
+```http
+POST /api/v1/devices/
+```
+
+**Request body:** `name`, `server` (ID), and optionally `device_type` (`laptop`, `phone`, `tablet`, `server`, `other`), `user` (VPN user ID), `traffic` (`vpn` for the VPN network only, `all` for all internet traffic, empty for the server default) and `access_until` (last day with access, `2027-01-31`).
+
+**Response:** `201 Created` with the device. If the server could not be updated, the answer is `502` with the device and an `error`. The device exists then, but cannot connect until the server is synced.
+
+---
+
+### Delete device
+
+```http
+DELETE /api/v1/devices/<uuid>/
+```
+
+Removes access first, then the record. Nothing is deleted when the server cannot be reached.
+
+**Response:** `204 No Content`
 
 ---
 
@@ -214,13 +259,13 @@ Returns a single device. Staff can access any device. Non-staff can only access 
 POST /api/v1/devices/<uuid>/enable/
 ```
 
-Sets the device status to `ACTIVE` and syncs the server.
+Sets the device status to `active` and syncs the server.
 
 **Response:**
 
 ```json
 {
-  "status": "ACTIVE"
+  "status": "active"
 }
 ```
 
@@ -232,13 +277,13 @@ Sets the device status to `ACTIVE` and syncs the server.
 POST /api/v1/devices/<uuid>/disable/
 ```
 
-Sets the device status to `DISABLED` and syncs the server.
+Sets the device status to `disabled` and syncs the server.
 
 **Response:**
 
 ```json
 {
-  "status": "DISABLED"
+  "status": "disabled"
 }
 ```
 
@@ -250,13 +295,13 @@ Sets the device status to `DISABLED` and syncs the server.
 POST /api/v1/devices/<uuid>/revoke/
 ```
 
-Sets the device status to `REVOKED` and removes the peer from the WireGuard server immediately.
+Sets the device status to `revoked` and removes the peer from the server. This is permanent.
 
 **Response:**
 
 ```json
 {
-  "status": "REVOKED"
+  "status": "revoked"
 }
 ```
 
@@ -280,84 +325,30 @@ Returns the WireGuard client configuration file content for the device. Staff ca
 
 ---
 
-## Users
+## VPN users
 
-### List users
+The people who own devices.
 
-```http
-GET /api/v1/users/
-```
-
-Returns all VPN users ordered by email. Staff only.
-
-**Response:**
-
-```json
-[
-  {
-    "id": 3,
-    "full_name": "John Doe",
-    "email": "john@example.com",
-    "department": 1,
-    "status": "ACTIVE",
-    "created_at": "2025-01-10T08:00:00Z"
-  }
-]
-```
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/v1/vpn-users/` | List VPN users |
+| `POST` | `/api/v1/vpn-users/` | Create one with `full_name`, `email` and optionally `group` (ID) and `access_until` |
+| `GET` | `/api/v1/vpn-users/<uuid>/` | Get one |
+| `POST` | `/api/v1/vpn-users/<uuid>/suspend/` | Cut off all their devices |
+| `POST` | `/api/v1/vpn-users/<uuid>/activate/` | Give their devices access again |
 
 ---
 
-### Get user
+## Admin accounts
 
-```http
-GET /api/v1/users/<id>/
-```
+The people who sign in to the dashboard. These endpoints need the `SUPER_ADMIN` role.
 
-Returns a single VPN user by ID. Staff only.
-
----
-
-### Suspend user
-
-```http
-POST /api/v1/users/<id>/suspend/
-```
-
-Deactivates the user account. Cannot be used on your own account.
-
-**Response:**
-
-```json
-{
-  "status": "suspended"
-}
-```
-
-**Error response (`400`):**
-
-```json
-{
-  "error": "You cannot suspend your own account."
-}
-```
-
----
-
-### Activate user
-
-```http
-POST /api/v1/users/<id>/activate/
-```
-
-Reactivates a suspended user account.
-
-**Response:**
-
-```json
-{
-  "status": "activated"
-}
-```
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/v1/users/` | List accounts |
+| `GET` | `/api/v1/users/<id>/` | Get one |
+| `POST` | `/api/v1/users/<id>/suspend/` | Block sign-in and delete the API token. Not possible for your own account |
+| `POST` | `/api/v1/users/<id>/activate/` | Allow sign-in again |
 
 ---
 
@@ -375,23 +366,24 @@ Common status codes:
 
 | Status | Meaning |
 |---|---|
-| `400` | Bad request — missing or invalid input |
-| `401` | Unauthenticated — token missing or invalid |
-| `403` | Forbidden — insufficient permissions |
+| `400` | Bad request - missing or invalid input |
+| `401` | Unauthenticated - token missing or invalid |
+| `403` | Forbidden - insufficient permissions |
 | `404` | Resource not found |
-| `502` | SSH or WireGuard server unreachable |
+| `409` | The device config is not available, for example because the device was imported |
+| `502` | The WireGuard server could not be updated or reached. After an access change this means access has NOT changed on the server yet |
 
 ---
 
 ## Rate limiting
 
-The token endpoint is rate limited to prevent brute force. Repeated failed attempts will result in temporary blocking.
+The token endpoint allows 20 requests per hour from one address. Other endpoints allow 1000 per hour for each account.
 
 ---
 
 ## Example: full onboarding flow
 
-The following sequence creates a user, creates a device, and retrieves the config — suitable for an automated onboarding script.
+The following sequence creates a user, creates a device, and retrieves the config - suitable for an automated onboarding script.
 
 **1. Obtain a token:**
 
@@ -408,14 +400,30 @@ curl https://yourdomain.com/api/v1/servers/ \
   -H "Authorization: Token <your-token>"
 ```
 
-**3. Retrieve the new device config:**
+**3. Create the user:**
+
+```bash
+curl -X POST https://yourdomain.com/api/v1/vpn-users/ \
+  -H "Authorization: Token <your-token>" -H "Content-Type: application/json" \
+  -d '{"full_name": "John Doe", "email": "john@example.com"}'
+```
+
+**4. Create the device:**
+
+```bash
+curl -X POST https://yourdomain.com/api/v1/devices/ \
+  -H "Authorization: Token <your-token>" -H "Content-Type: application/json" \
+  -d '{"name": "John laptop", "device_type": "laptop", "server": 1, "user": "<user-id>"}'
+```
+
+**5. Retrieve the new device config:**
 
 ```bash
 curl https://yourdomain.com/api/v1/devices/<uuid>/config/ \
   -H "Authorization: Token <your-token>"
 ```
 
-**4. Revoke access when the user leaves:**
+**6. Revoke access when the user leaves:**
 
 ```bash
 curl -X POST https://yourdomain.com/api/v1/devices/<uuid>/revoke/ \

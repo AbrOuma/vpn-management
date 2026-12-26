@@ -1,0 +1,29 @@
+<form class="filters" data-filters role="search">
+    <input type="search" class="form-control" name="q" placeholder="Name, owner or address" aria-label="Search devices">
+    <select class="form-select" name="status" aria-label="Status">
+        <option value="">Any status</option>
+        <option value="online">Online</option>
+        <option value="offline">Offline</option>
+        <option value="never">Never connected</option>
+        <option value="blocked">Blocked</option>
+    </select>
+    {% if servers|length > 1 %}
+    <select class="form-select" name="server" aria-label="Server">
+        <option value="">All servers</option>
+        {% for server in servers %}<option value="{{ server.pk }}">{{ server.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+</form>
+{% if user.can_write %}
+<div class="bulk" data-bulk-bar hidden>
+    <strong data-bulk-count></strong>
+    {% url 'devices:bulk_action' as bulk_url %}
+    {% with next=request.get_full_path|escapejs %}
+    <button type="button" class="btn btn-plain btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{{ bulk_url }}" data-bulk="enable" data-fields='{"next": "{{ next }}"}' data-title="Enable the selected devices" data-body="They can connect again right away." data-label="Enable" data-working="Enabling">Enable</button>
+    <button type="button" class="btn btn-plain btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{{ bulk_url }}" data-bulk="disable" data-fields='{"next": "{{ next }}"}' data-title="Disable the selected devices" data-body="They are disconnected right away. You can enable them again later." data-label="Disable" data-working="Disabling">Disable</button>
+    <button type="button" class="btn btn-stop btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{{ bulk_url }}" data-bulk="revoke" data-fields='{"next": "{{ next }}"}' data-title="Revoke the selected devices" data-body="They are disconnected right away and can never be enabled again." data-label="Revoke" data-tone="danger" data-working="Revoking">Revoke</button>
+    <button type="button" class="btn btn-stop btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal" data-url="{{ bulk_url }}" data-bulk="delete" data-fields='{"next": "{{ next }}"}' data-title="Delete the selected devices" data-body="They are disconnected right away and their records and addresses are released." data-label="Delete" data-tone="danger" data-working="Deleting">Delete</button>
+    {% endwith %}
+    <button type="button" class="btn btn-link btn-sm text-reset" data-bulk-clear>Clear selection</button>
+</div>
+{% endif %}

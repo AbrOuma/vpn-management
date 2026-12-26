@@ -1,0 +1,76 @@
+{% extends 'base_dashboard.html' %}
+{% load vpn %}
+
+{% block title %}Device requests - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div><h1>Device requests</h1><p>People ask for a device in the user portal. After you approve it, they can set it up.</p></div></div>
+<section class="panel">
+    <div class="panel-head"><h2>Waiting</h2>{% if waiting %}<span class="muted">{{ waiting|length }}</span>{% endif %}</div>
+    {% if waiting %}
+    <table class="tbl">
+        <thead><tr><th>Device</th><th class="hide-sm">Requested by</th><th class="hide-sm">Note</th><th class="hide-sm">Sent</th><th></th></tr></thead>
+        <tbody>
+            {% for item in waiting %}
+            <tr>
+                <td><strong>{{ item.name }}</strong><span class="sub">{{ item.get_device_type_display }}<span class="only-sm">, for {{ item.user.full_name }}{% if item.note %}. "{{ item.note }}"{% endif %}</span></span></td>
+                <td class="hide-sm"><a class="text-reset" href="{% url 'users:detail' item.user.pk %}">{{ item.user.full_name }}</a><span class="sub">{% if not item.user.is_active %}Suspended{% else %}{{ item.user.group|default:'No group' }}{% endif %}</span></td>
+                <td class="hide-sm">{{ item.note|default:'-' }}</td>
+                <td class="hide-sm nowrap">{{ item.created_at|ago }}</td>
+                <td class="num">
+                    {% if user.can_write %}
+                    <div class="acts justify-content-end">
+                        <form method="post" action="{% url 'devices:request_approve' item.pk %}">{% csrf_token %}<button type="submit" class="btn btn-primary btn-sm" data-working="Approving" title="{% if item.server %}On {{ item.server.name }}{% else %}Choose a server on the next page{% endif %}">Approve</button></form>
+                        <div class="dropdown">
+                            <button type="button" class="btn btn-plain btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions for {{ item.name }}">More</button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="{% url 'devices:request_review' item.pk %}">Change and approve<span>Pick the server, traffic or an end date first.</span></a></li>
+                                <li><button type="button" class="dropdown-item item-stop" data-bs-toggle="modal" data-bs-target="#declineModal" data-url="{% url 'devices:request_decline' item.pk %}" data-title="Decline {{ item.name }}">Decline<span>{{ item.user.full_name }} sees your answer.</span></button></li>
+                            </ul>
+                        </div>
+                    </div>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty"><p class="mb-0">No requests are waiting. People can ask for a device in the <a href="{% url 'portal:login' %}" target="_blank" rel="noopener">user portal</a>.</p></div>
+    {% endif %}
+</section>
+{% if answered %}
+<section class="panel">
+    <div class="panel-head"><h2>Answered</h2></div>
+    <table class="tbl">
+        <thead><tr><th>Device</th><th class="hide-sm">Requested by</th><th>Answer</th><th class="hide-sm">By</th><th class="hide-sm">When</th></tr></thead>
+        <tbody>
+            {% for item in answered %}
+            <tr>
+                <td>{% if item.device %}<a class="main-link" href="{% url 'devices:detail' item.device.pk %}">{{ item.device.name }}</a>{% else %}{{ item.name }}{% endif %}<span class="sub only-sm">{{ item.user.full_name }}</span></td>
+                <td class="hide-sm">{{ item.user.full_name }}</td>
+                <td><span class="st st-{% if item.status == 'approved' %}active{% else %}revoked{% endif %}">{{ item.get_status_display }}</span>{% if item.answer %}<span class="sub">{{ item.answer }}</span>{% endif %}</td>
+                <td class="hide-sm">{{ item.decided_by.full_name|default:'-' }}</td>
+                <td class="hide-sm nowrap">{{ item.decided_at|ago }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endif %}
+
+<div class="modal fade" id="declineModal" tabindex="-1" aria-labelledby="declineTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <div class="modal-header"><h2 id="declineTitle" data-c="title"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <label class="form-label" for="declineAnswer">Reason <span class="muted fw-normal">(optional)</span></label>
+                <input class="form-control" id="declineAnswer" name="answer" maxlength="200" autocomplete="off" aria-describedby="declineHelp">
+                <div class="form-text" id="declineHelp">The person sees it in the portal{% if email_works %} and in an email{% endif %}.</div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-plain" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-danger" data-working="Declining">Decline</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}

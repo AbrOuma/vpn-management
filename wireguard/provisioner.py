@@ -1,11 +1,35 @@
 import logging
-import time
+import re
 import threading
+import time
+from shlex import quote
 
 from django.db import connection as db_connection
-from .ssh_client import run_command
+
+from . import commands
+from .errors import ConfigProblem, ServerUnreachable, WireGuardError
+from .key_manager import derive_public_key, encrypt, generate_private_key
+from .manager import WireGuardManager
+from .parser import render_config
+from .ssh_client import SSHSession
 
 logger = logging.getLogger('wireguard')
+
+# A fresh VM often runs apt on its own at first boot, so wait for that lock
+INSTALL_SCRIPT = '''
+set -e
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v wg-quick >/dev/null 2>&1 || ! command -v iptables >/dev/null 2>&1; then
+  if ! command -v apt-get >/dev/null 2>&1; then
+    echo "Automatic setup supports Debian and Ubuntu. Install WireGuard yourself, then connect it as a running server." >&2
+    exit 1
+  fi
+  apt-get -o DPkg::Lock::Timeout=300 update -y >/dev/null
+  apt-get -o DPkg::Lock::Timeout=300 install -y wireguard iptables iputils-ping >/dev/null
+fi
+echo "net.ipv4.ip_forward=1" > /etc/sysctl.d/99-wireguard-manager.conf
+sysctl -q -w net.ipv4.ip_forward=1
+'''
 
 
 class WireGuardProvisioner:
@@ -14,129 +38,115 @@ class WireGuardProvisioner:
         self.server = server
 
     def _append_log(self, message):
+        from django.db.models import Value
+        from django.db.models.functions import Concat
+        from django.utils import timezone
+
         from apps.server.models import ServerConfig
-        ts    = time.strftime('%H:%M:%S')
-        entry = f'[{ts}] {message}\n'
-        obj   = ServerConfig.objects.get(pk=self.server.pk)
-        obj.provisioning_log += entry
-        obj.save(update_fields=['provisioning_log'])
+        entry = f'[{time.strftime("%H:%M:%S")}] {message}\n'
+        ServerConfig.objects.filter(pk=self.server.pk).update(
+            provisioning_log=Concat('provisioning_log', Value(entry)),
+            provisioning_updated_at=timezone.now(),
+        )
+
+    def _save(self, **fields):
+        from apps.server.models import ServerConfig
+        ServerConfig.objects.filter(pk=self.server.pk).update(**fields)
+        self.server.refresh_from_db()
 
     def _set_status(self, status):
-        from apps.server.models import ServerConfig
-        ServerConfig.objects.filter(pk=self.server.pk).update(
-            provisioning_status=status
-        )
+        self._save(provisioning_status=status)
+
+    def _wait_for_ssh(self, attempts=15):
+        self._append_log('Waiting for the VM to accept SSH connections...')
+        reason = ''
+        for attempt in range(1, attempts + 1):
+            time.sleep(10)
+            try:
+                with SSHSession(self.server) as ssh:
+                    ssh.run('true')
+                self._append_log('SSH is ready.')
+                return
+            except WireGuardError as e:
+                reason = str(e)
+                self._append_log(f'Not ready yet ({attempt}/{attempts})')
+        raise ServerUnreachable(f'The VM did not accept SSH connections in time. {reason}')
 
     def _install_and_configure(self):
-        from apps.server.models import ServerConfig
-        from wireguard.commands import write_config
-        from wireguard.key_manager import encrypt
         from wireguard.ip_allocator import IPAllocator
 
-        self._append_log('Step 1/6: Testing SSH connection...')
-        run_command('echo "SSH OK"', self.server)
-        self._append_log('SSH connection successful.')
+        name = self.server.interface_name
+        with SSHSession(self.server) as ssh:
+            self._append_log('Step 1/5: Connected over SSH. Checking the server...')
+            state = commands.read_state(ssh, name)
+            if state.peers:
+                raise ConfigProblem(
+                    f'{name} already exists here with {len(state.peers)} peers. Setup would delete them. '
+                    'Delete this entry and add it as "A server that already runs WireGuard" instead.'
+                )
 
-        self._append_log('Step 2/6: Installing WireGuard...')
-        run_command(
-            'export DEBIAN_FRONTEND=noninteractive && sudo apt-get update -y',
-            self.server
-        )
-        run_command(
-            'export DEBIAN_FRONTEND=noninteractive && sudo apt-get install -y wireguard iptables',
-            self.server
-        )
-        run_command(
-            "echo 'net.ipv4.ip_forward=1' | sudo tee -a /etc/sysctl.conf && sudo sysctl -p",
-            self.server
-        )
-        self._append_log('WireGuard installed.')
+            self._append_log('Step 2/5: Installing WireGuard. This can take a few minutes...')
+            ssh.run_script(INSTALL_SCRIPT, timeout=900)
 
-        self._append_log('Step 3/6: Generating WireGuard keys...')
-        private_key, _ = run_command('wg genkey', self.server)
-        private_key    = private_key.strip()
-        public_key, _  = run_command(f'echo "{private_key}" | wg pubkey', self.server)
-        public_key     = public_key.strip()
-        self._append_log('Keys generated.')
+            self._append_log('Step 3/5: Creating keys...')
+            private_key = generate_private_key()
+            nic = ssh.run("ip -4 route show default | awk '{print $5; exit}'").strip()
+            if not re.fullmatch(r'[a-zA-Z0-9_.@-]+', nic):
+                raise ConfigProblem('The server has no default network route.')
+            rule = 'iptables {0} FORWARD -i {1} -j ACCEPT; iptables {0} FORWARD -o {1} -j ACCEPT; ' \
+                   'iptables -t nat {0} POSTROUTING -o {2} -j MASQUERADE'
+            # WireGuard adds up to 80 bytes to every packet, which must still fit the network card
+            limit = int(ssh.run(f'cat /sys/class/net/{quote(nic)}/mtu').strip() or 1500) - 80
+            if self.server.mtu > limit:
+                self._append_log(f'MTU set to {limit}, the largest that fits this network.')
+                self._save(mtu=max(limit, 1280))
+            self._save(
+                private_key = encrypt(private_key),
+                public_key  = derive_public_key(private_key),
+                post_up     = rule.format('-A', name, nic),
+                post_down   = rule.format('-D', name, nic),
+            )
 
-        self._append_log('Step 4/6: Detecting network interface...')
-        iface, _ = run_command(
-            "ip route | grep default | awk '{print $5}' | head -1",
-            self.server
-        )
-        iface = iface.strip() or 'eth0'
-        self._append_log(f'Network interface: {iface}')
+            self._append_log(f'Step 4/5: Starting WireGuard on {name}, using network card {nic}...')
+            lines = WireGuardManager(self.server).interface_lines()
+            commands.restart_with_config(ssh, name, render_config(lines, []))
+            commands.start_at_boot(ssh, name)
+            if not commands.read_state(ssh, name).running:
+                raise ConfigProblem('WireGuard was installed but did not start.')
 
-        self._append_log('Step 5/6: Writing WireGuard config...')
-        post_up = (
-            f'iptables -A FORWARD -i {self.server.interface_name} -j ACCEPT; '
-            f'iptables -A FORWARD -o {self.server.interface_name} -j ACCEPT; '
-            f'iptables -t nat -A POSTROUTING -o {iface} -j MASQUERADE'
-        )
-        post_down = (
-            f'iptables -D FORWARD -i {self.server.interface_name} -j ACCEPT; '
-            f'iptables -D FORWARD -o {self.server.interface_name} -j ACCEPT; '
-            f'iptables -t nat -D POSTROUTING -o {iface} -j MASQUERADE'
-        )
-        config_content = (
-            f'[Interface]\n'
-            f'Address = {self.server.address}\n'
-            f'SaveConfig = true\n'
-            f'PostUp = {post_up}\n'
-            f'PostDown = {post_down}\n'
-            f'ListenPort = {self.server.listen_port}\n'
-            f'PrivateKey = {private_key}\n'
-        )
-        write_config(self.server, self.server.interface_name, config_content)
-        run_command(
-            f'sudo chmod 600 /etc/wireguard/{self.server.interface_name}.conf',
-            self.server
-        )
-        self._append_log('Config written to /etc/wireguard/.')
+        self._append_log('Step 5/5: Preparing the address pool...')
+        IPAllocator(self.server).populate_pool()
 
-        self._append_log('Step 6/6: Starting WireGuard service...')
-        run_command(
-            f'sudo systemctl enable wg-quick@{self.server.interface_name}',
-            self.server
-        )
-        run_command(
-            f'sudo systemctl start wg-quick@{self.server.interface_name}',
-            self.server
-        )
-        self._append_log('WireGuard service started.')
+    def _run(self, work):
+        """Run one setup path and record how it ended."""
+        from apps.server.services import refresh_server
+        self._set_status('provisioning')
+        try:
+            work()
+            self._set_status('provisioned')
+            self._append_log('Done. The server is ready.')
+            refresh_server(self.server)
+        except Exception as e:
+            logger.exception('Setup of server %s failed', self.server.pk)
+            self._append_log(f'ERROR: {e}')
+            self._set_status('failed')
 
-        ServerConfig.objects.filter(pk=self.server.pk).update(
-            public_key=public_key,
-            private_key=encrypt(private_key),
-            post_up=post_up,
-            post_down=post_down,
-        )
-        self._append_log('Keys saved to database.')
-
-        server = ServerConfig.objects.get(pk=self.server.pk)
-        IPAllocator(server).populate_pool()
-        self._append_log('IP pool populated.')
+    @staticmethod
+    def _start(target, *args):
+        def run():
+            try:
+                target(*args)
+            finally:
+                db_connection.close()
+        threading.Thread(target=run, daemon=True).start()
 
     # Existing VM path
 
     def provision_existing_vm(self):
-        self._set_status('provisioning')
-        try:
-            self._install_and_configure()
-            self._set_status('provisioned')
-            self._append_log('Provisioning complete. Server is ready.')
-        except Exception as e:
-            self._append_log(f'ERROR: {e}')
-            self._set_status('failed')
-            logger.exception('Provisioning failed for server %s', self.server.pk)
+        self._run(self._install_and_configure)
 
     def start_provision_existing_vm(self):
-        def run():
-            try:
-                self.provision_existing_vm()
-            finally:
-                db_connection.close()
-        threading.Thread(target=run, daemon=True).start()
+        self._start(self.provision_existing_vm)
 
     # GCP VM path
 
@@ -173,6 +183,7 @@ class WireGuardProvisioner:
         init                   = compute_v1.AttachedDiskInitializeParams()
         init.source_image      = 'projects/debian-cloud/global/images/family/debian-12'
         init.disk_size_gb      = 20
+        init.disk_type         = f'zones/{zone}/diskTypes/pd-standard'
         disk.initialize_params = init
 
         nic                = compute_v1.NetworkInterface()
@@ -186,13 +197,23 @@ class WireGuardProvisioner:
         instance.machine_type       = f'zones/{zone}/machineTypes/{machine_type}'
         instance.disks              = [disk]
         instance.network_interfaces = [nic]
+        instance.tags               = compute_v1.Tags(items=['wireguard-manager'])
         instance.metadata           = compute_v1.Metadata(items=[
             compute_v1.Items(
                 key='ssh-keys',
                 value=f'{ssh_user}:{public_key_str} {ssh_user}'
-            )
+            ),
+            # Projects with OS Login turned on would ignore the key above
+            compute_v1.Items(key='enable-oslogin', value='FALSE'),
         ])
 
+        self._open_gcp_port(project_id, credentials, compute_v1)
+
+        # Saved before the VM exists, so a failed setup can still be cleaned up from the app
+        self._save(
+            ssh_key_encrypted=encrypt(private_key_str), gcp_instance_name=instance_name,
+            gcp_zone=zone, gcp_project_id=project_id,
+        )
         self._append_log(f'Creating VM: {instance_name} in {zone}...')
         op = client.insert(project=project_id, zone=zone, instance_resource=instance)
         self._append_log('Waiting for VM creation (this may take 1-2 minutes)...')
@@ -201,55 +222,19 @@ class WireGuardProvisioner:
 
         info        = client.get(project=project_id, zone=zone, instance=instance_name)
         external_ip = info.network_interfaces[0].access_configs[0].nat_i_p
+        self._save(public_ip=external_ip, ssh_host=external_ip)
         self._append_log(f'VM external IP: {external_ip}')
 
-        return external_ip, private_key_str, instance_name
-
     def provision_gcp_vm(self, project_id, zone, machine_type, sa_json_str):
-        from apps.server.models import ServerConfig
-        from wireguard.key_manager import encrypt
-
-        self._set_status('provisioning')
-        try:
-            ssh_user = self.server.ssh_user
-            external_ip, ssh_private_key, instance_name = self.create_gcp_vm(
-                project_id, zone, machine_type, sa_json_str, ssh_user
-            )
-
-            ServerConfig.objects.filter(pk=self.server.pk).update(
-                public_ip=external_ip,
-                ssh_host=external_ip,
-                ssh_key_encrypted=encrypt(ssh_private_key),
-                gcp_instance_name=instance_name,
-                gcp_zone=zone,
-                gcp_project_id=project_id,
-            )
-            self.server = ServerConfig.objects.get(pk=self.server.pk)
-
-            self._append_log('Waiting for SSH to become available...')
-            time.sleep(30)
-            for attempt in range(10):
-                try:
-                    run_command('echo "SSH OK"', self.server)
-                    self._append_log('SSH is available.')
-                    break
-                except Exception:
-                    self._append_log(f'SSH not ready, retrying ({attempt + 1}/10)...')
-                    time.sleep(10)
-            else:
-                raise Exception('SSH did not become available after VM creation.')
-
+        def work():
+            self.create_gcp_vm(project_id, zone, machine_type, sa_json_str, self.server.ssh_user)
+            self._wait_for_ssh()
             self._install_and_configure()
-            self._set_status('provisioned')
-            self._append_log('Provisioning complete. Server is ready.')
-
-        except Exception as e:
-            self._append_log(f'ERROR: {e}')
-            self._set_status('failed')
-            logger.exception('GCP provisioning failed for server %s', self.server.pk)
+        self._run(work)
 
     def destroy_gcp_vm(self, project_id, zone, instance_name, sa_json_str):
         import json
+        from google.api_core.exceptions import NotFound
         from google.cloud import compute_v1
         from google.oauth2 import service_account
 
@@ -259,21 +244,59 @@ class WireGuardProvisioner:
             scopes=['https://www.googleapis.com/auth/cloud-platform']
         )
         client = compute_v1.InstancesClient(credentials=credentials)
-        op     = client.delete(project=project_id, zone=zone, instance=instance_name)
-        op.result(timeout=300)
-        logger.info('GCP VM %s deleted.', instance_name)
+        # Google finishes the deletion on its own. Errors such as missing rights show up here.
+        try:
+            client.delete(project=project_id, zone=zone, instance=instance_name)
+        except NotFound:
+            logger.info('GCP VM %s was already gone.', instance_name)
+        self._close_gcp_port(project_id, credentials, compute_v1)
+
+    def _close_gcp_port(self, project_id, credentials, compute_v1):
+        """Remove our firewall rule, unless another server here still uses it."""
+        from apps.server.models import ServerConfig
+        port = self.server.listen_port
+        if ServerConfig.objects.filter(
+            gcp_project_id=project_id, listen_port=port
+        ).exclude(gcp_instance_name='').exclude(pk=self.server.pk).exists():
+            return
+        try:
+            compute_v1.FirewallsClient(credentials=credentials).delete(
+                project=project_id, firewall=f'wireguard-manager-udp-{port}'
+            )
+        except Exception as e:
+            # Left behind, the rule is harmless: it only applies to VMs with our tag
+            logger.warning('Firewall rule for UDP %s was not removed: %s', port, e)
 
     def start_provision_gcp_vm(self, project_id, zone, machine_type, sa_json_str):
-        def run():
-            try:
-                self.provision_gcp_vm(project_id, zone, machine_type, sa_json_str)
-            finally:
-                db_connection.close()
-        threading.Thread(target=run, daemon=True).start()
+        self._start(self.provision_gcp_vm, project_id, zone, machine_type, sa_json_str)
+
+    def _open_gcp_port(self, project_id, credentials, compute_v1):
+        """The default GCP network blocks UDP, so the VPN port needs a firewall rule."""
+        port = self.server.listen_port
+        rule = compute_v1.Firewall(
+            name          = f'wireguard-manager-udp-{port}',
+            direction     = 'INGRESS',
+            source_ranges = ['0.0.0.0/0'],
+            target_tags   = ['wireguard-manager'],
+            allowed       = [compute_v1.Allowed(I_p_protocol='udp', ports=[str(port)])],
+        )
+        try:
+            compute_v1.FirewallsClient(credentials=credentials).insert(
+                project=project_id, firewall_resource=rule
+            ).result(timeout=120)
+            self._append_log(f'Firewall opened for UDP {port}.')
+        except Exception as e:
+            if 'already exists' in str(e):
+                self._append_log(f'Firewall already allows UDP {port}.')
+                return
+            self._append_log(
+                f'WARNING: could not open UDP {port} ({type(e).__name__}). Devices cannot connect until you '
+                f'allow it in VPC network > Firewall for the tag "wireguard-manager".'
+            )
 
     # AWS VM path
 
-    def create_aws_vm(self, region, instance_type, aws_access_key, aws_secret_key, ssh_user):
+    def create_aws_vm(self, region, instance_type, aws_access_key, aws_secret_key):
         import boto3
 
         self._append_log('Generating SSH key pair...')
@@ -291,7 +314,7 @@ class WireGuardProvisioner:
         self._append_log(f'Creating security group {sg_name}...')
         sg    = ec2.create_security_group(
             GroupName=sg_name,
-            Description='WireGuard Manager auto-created security group',
+            Description='VPN Manager auto-created security group',
         )
         sg_id = sg['GroupId']
         ec2.authorize_security_group_ingress(
@@ -328,6 +351,8 @@ class WireGuardProvisioner:
             ],
             Owners=['099720109477'],
         )
+        if not images['Images']:
+            raise ConfigProblem(f'No Ubuntu 22.04 image was found in {region}.')
         ami_id = sorted(
             images['Images'],
             key=lambda x: x['CreationDate'],
@@ -336,7 +361,7 @@ class WireGuardProvisioner:
         self._append_log(f'Using AMI: {ami_id}')
 
         self._append_log(f'Launching EC2 instance ({instance_type})...')
-        response    = ec2.run_instances(
+        response = ec2.run_instances(
             ImageId=ami_id,
             InstanceType=instance_type,
             MinCount=1,
@@ -349,6 +374,8 @@ class WireGuardProvisioner:
             }],
         )
         instance_id = response['Instances'][0]['InstanceId']
+        # Saved right away, so a failed setup can still be cleaned up from the app
+        self._save(ssh_key_encrypted=encrypt(private_key_str), aws_instance_id=instance_id, aws_region=region)
         self._append_log(f'Instance launched: {instance_id}. Waiting for it to start...')
 
         waiter = ec2.get_waiter('instance_running')
@@ -357,51 +384,15 @@ class WireGuardProvisioner:
 
         info        = ec2.describe_instances(InstanceIds=[instance_id])
         external_ip = info['Reservations'][0]['Instances'][0]['PublicIpAddress']
+        self._save(public_ip=external_ip, ssh_host=external_ip)
         self._append_log(f'Instance public IP: {external_ip}')
 
-        return external_ip, private_key_str, instance_id
-
     def provision_aws_vm(self, region, instance_type, aws_access_key, aws_secret_key):
-        from apps.server.models import ServerConfig
-        from wireguard.key_manager import encrypt
-
-        self._set_status('provisioning')
-        try:
-            ssh_user = self.server.ssh_user
-            external_ip, ssh_private_key, instance_id = self.create_aws_vm(
-                region, instance_type, aws_access_key, aws_secret_key, ssh_user
-            )
-
-            ServerConfig.objects.filter(pk=self.server.pk).update(
-                public_ip=external_ip,
-                ssh_host=external_ip,
-                ssh_key_encrypted=encrypt(ssh_private_key),
-                aws_instance_id=instance_id,
-                aws_region=region,
-            )
-            self.server = ServerConfig.objects.get(pk=self.server.pk)
-
-            self._append_log('Waiting for SSH to become available...')
-            time.sleep(30)
-            for attempt in range(12):
-                try:
-                    run_command('echo "SSH OK"', self.server)
-                    self._append_log('SSH is available.')
-                    break
-                except Exception:
-                    self._append_log(f'SSH not ready, retrying ({attempt + 1}/12)...')
-                    time.sleep(10)
-            else:
-                raise Exception('SSH did not become available after instance launch.')
-
+        def work():
+            self.create_aws_vm(region, instance_type, aws_access_key, aws_secret_key)
+            self._wait_for_ssh()
             self._install_and_configure()
-            self._set_status('provisioned')
-            self._append_log('Provisioning complete. Server is ready.')
-
-        except Exception as e:
-            self._append_log(f'ERROR: {e}')
-            self._set_status('failed')
-            logger.exception('AWS provisioning failed for server %s', self.server.pk)
+        self._run(work)
 
     def destroy_aws_vm(self, instance_id, region, aws_access_key, aws_secret_key):
         import boto3
@@ -412,15 +403,8 @@ class WireGuardProvisioner:
             aws_access_key_id=aws_access_key,
             aws_secret_access_key=aws_secret_key,
         )
+        # AWS finishes the shutdown on its own. Errors such as missing rights show up here.
         ec2.terminate_instances(InstanceIds=[instance_id])
-        waiter = ec2.get_waiter('instance_terminated')
-        waiter.wait(InstanceIds=[instance_id])
-        logger.info('AWS instance %s terminated.', instance_id)
 
     def start_provision_aws_vm(self, region, instance_type, aws_access_key, aws_secret_key):
-        def run():
-            try:
-                self.provision_aws_vm(region, instance_type, aws_access_key, aws_secret_key)
-            finally:
-                db_connection.close()
-        threading.Thread(target=run, daemon=True).start()
+        self._start(self.provision_aws_vm, region, instance_type, aws_access_key, aws_secret_key)

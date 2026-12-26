@@ -1,126 +1,34 @@
 {% extends 'base_dashboard.html' %}
 
-{% block title %}Create Server - WireGuard Manager{% endblock %}
+{% block title %}Add server - {{ brand.name }}{% endblock %}
 
 {% block dashboard_content %}
-
-<div class="d-flex align-items-center gap-2 mb-4">
-    <a href="{% url 'server:list' %}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i>
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'server:list' %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>Servers</a>
+    <h1>Add server</h1>
+    <p>Connect one you already run, or let the app set up a new one.</p>
+</div></div>
+<section class="panel">
+    <div class="panel-head"><h2>What do you have today?</h2></div>
+    <a class="choice" href="{% url 'server:add' %}">
+        <i class="bi bi-hdd-network" aria-hidden="true"></i>
+        <div><h2>A server that already runs WireGuard</h2><p>The app connects over SSH and reads the setup. Existing peers keep working and can be imported.</p></div>
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
     </a>
-    <div>
-        <h4 class="fw-bold mb-0">Create Server</h4>
-        <small class="text-muted">Choose how you want to set up your WireGuard server</small>
-    </div>
-</div>
-
-<div class="row g-4">
-
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-body p-4 d-flex flex-column">
-                <div class="mb-4">
-                    <div class="mb-3">
-                        <i class="bi bi-server fs-2 text-dark"></i>
-                    </div>
-                    <h5 class="fw-bold">I already have a VM running</h5>
-                    <p class="text-muted">
-                        You created a VM on any provider and it is running. WG Manager will SSH in,
-                        install WireGuard, generate keys, write the config, and start the service automatically.
-                    </p>
-                    <ul class="text-muted small list-unstyled">
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>VM is already running</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>You have SSH access and your private key</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>WireGuard UDP port is open in the firewall</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>Works on GCP, AWS, DigitalOcean, or any VPS</li>
-                    </ul>
-                </div>
-                <div class="mt-auto">
-                    <a href="{% url 'server:provision_existing' %}" class="btn btn-dark w-100">
-                        <i class="bi bi-lightning me-1"></i> Use Existing VM
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-body p-4 d-flex flex-column">
-                <div class="mb-4">
-                    <div class="mb-3">
-                        <i class="bi bi-cloud-plus fs-2 text-primary"></i>
-                    </div>
-                    <h5 class="fw-bold">Create a new VM on GCP</h5>
-                    <p class="text-muted">
-                        WG Manager will create a new Compute Engine VM on your GCP project,
-                        generate SSH keys automatically, then install and configure WireGuard
-                        end to end. No terminal work required.
-                    </p>
-                    <ul class="text-muted small list-unstyled">
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>GCP project with billing enabled</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>Service account with Compute Instance Admin role</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>Service account JSON key downloaded</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>Compute Engine API enabled on the project</li>
-                    </ul>
-                </div>
-                <div class="mt-auto">
-                    <a href="{% url 'server:provision_gcp' %}" class="btn btn-primary w-100">
-                        <i class="bi bi-cloud-plus me-1"></i> Create GCP VM
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-body p-4 d-flex flex-column">
-                <div class="mb-4">
-                    <div class="mb-3">
-                        <i class="bi bi-cloud-plus fs-2 text-warning"></i>
-                    </div>
-                    <h5 class="fw-bold">Create a new VM on AWS</h5>
-                    <p class="text-muted">
-                        WG Manager will launch a new EC2 instance on your AWS account,
-                        generate SSH keys automatically, then install and configure WireGuard
-                        end to end. No terminal work required.
-                    </p>
-                    <ul class="text-muted small list-unstyled">
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>AWS account with EC2 access</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>IAM user with EC2 permissions</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>Access key ID and secret key ready</li>
-                        <li class="mb-1"><i class="bi bi-check text-success me-2"></i>Desired region selected</li>
-                    </ul>
-                </div>
-                <div class="mt-auto">
-                    <a href="{% url 'server:provision_aws' %}" class="btn btn-warning w-100">
-                        <i class="bi bi-cloud-plus me-1"></i> Create AWS VM
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-</div>
-
-<div class="row mt-4">
-    <div class="col-12">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <h6 class="fw-bold mb-1">
-                    <i class="bi bi-pencil-square me-2"></i>Manual Configuration
-                </h6>
-                <p class="text-muted small mb-2">
-                    WireGuard is already installed and configured on your server.
-                    Just enter your existing server details and keys directly.
-                </p>
-                <a href="{% url 'server:add' %}" class="btn btn-sm btn-outline-secondary">
-                    Enter details manually
-                </a>
-            </div>
-        </div>
-    </div>
-</div>
-
+    <a class="choice" href="{% url 'server:provision_existing' %}">
+        <i class="bi bi-hdd" aria-hidden="true"></i>
+        <div><h2>An empty Debian or Ubuntu VM</h2><p>From any provider. The app installs WireGuard, creates the keys and starts it.</p></div>
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </a>
+    <a class="choice" href="{% url 'server:provision_gcp' %}">
+        <i class="bi bi-cloud-plus" aria-hidden="true"></i>
+        <div><h2>A Google Cloud account</h2><p>The app creates a VM in your project and sets it up. You need a service account key.</p></div>
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </a>
+    <a class="choice" href="{% url 'server:provision_aws' %}">
+        <i class="bi bi-cloud-plus" aria-hidden="true"></i>
+        <div><h2>An AWS account</h2><p>The app launches an EC2 instance and sets it up. You need an access key.</p></div>
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </a>
+</section>
 {% endblock %}

@@ -1,0 +1,19 @@
+{% load vpn %}
+{% if logs %}
+<table class="tbl">
+    <thead><tr><th>Action</th><th>Target</th><th class="hide-sm">Detail</th><th class="hide-sm">By</th><th>When</th></tr></thead>
+    <tbody>
+        {% for log in logs %}
+        <tr>
+            <td>{{ log.action }}</td>
+            <td><strong>{{ log.target }}</strong></td>
+            <td class="hide-sm muted">{{ log.detail }}</td>
+            <td class="hide-sm nowrap">{{ log.actor.full_name|default:'Automatic' }}</td>
+            <td class="nowrap" title="{{ log.timestamp|date:'j M Y H:i' }}">{{ log.timestamp|ago }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="empty"><p class="mb-0">Nothing recorded yet.</p></div>
+{% endif %}

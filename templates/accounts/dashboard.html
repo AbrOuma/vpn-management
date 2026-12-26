@@ -1,204 +1,87 @@
 {% extends 'base_dashboard.html' %}
-{% load static %}
+{% load vpn %}
 
-{% block title %}Dashboard{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
-{% endblock %}
+{% block title %}Overview - {{ brand.name }}{% endblock %}
 
 {% block dashboard_content %}
-
-<div class="dash-wrap">
-
-  <div class="dash-header">
-    <div>
-      <h1>Dashboard</h1>
-      <p>Overview of your VPN infrastructure</p>
+<div data-live="{% url 'devices:status_poll' %}">
+<div class="page-head">
+    <div><h1>Overview</h1><p>What needs your attention, and who is connected.</p></div>
+    {% if user.can_write and servers %}
+    <div class="acts">
+        <a class="btn btn-plain" href="{% url 'users:add' %}">Add user</a>
+        <a class="btn btn-primary" href="{% url 'devices:add' %}">Add device</a>
     </div>
-    <span class="dash-timestamp">{{ request.user.full_name }}</span>
-  </div>
-
-  <div class="stat-grid">
-    <div class="stat-card c-blue">
-      <div class="stat-label">Servers</div>
-      <div class="stat-value">{{ servers }}</div>
-      <div class="stat-sub">Registered servers</div>
-      <i class="bi bi-server stat-icon"></i>
-    </div>
-    <div class="stat-card c-green">
-      <div class="stat-label">Total Devices</div>
-      <div class="stat-value">{{ total }}</div>
-      <div class="stat-sub">{{ active }} active</div>
-      <i class="bi bi-laptop stat-icon"></i>
-    </div>
-    <div class="stat-card c-violet">
-      <div class="stat-label">VPN Users</div>
-      <div class="stat-value">{{ total_users }}</div>
-      <div class="stat-sub">Registered users</div>
-      <i class="bi bi-people stat-icon"></i>
-    </div>
-    <div class="stat-card c-amber">
-      <div class="stat-label">Revoked</div>
-      <div class="stat-value">{{ revoked }}</div>
-      <div class="stat-sub">{{ disabled }} disabled</div>
-      <i class="bi bi-slash-circle stat-icon"></i>
-    </div>
-  </div>
-
-  <div class="content-grid">
-
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">Recent Devices</span>
-        <a href="{% url 'devices:list' %}" class="panel-link">View all &rarr;</a>
-      </div>
-      <div style="padding: 0 0.75rem;">
-        {% if recent_devices %}
-        <table class="device-table">
-          <thead>
-            <tr>
-              <th>Device</th>
-              <th>IP Address</th>
-              <th>User</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for device in recent_devices %}
-            <tr>
-              <td>
-                <a href="{% url 'devices:detail' device.pk %}" class="device-name">
-                  {{ device.name }}
-                </a>
-              </td>
-              <td><span class="ip-badge">{{ device.ip_address }}</span></td>
-              <td style="color: #6b7280;">{{ device.user.full_name|default:"Unassigned" }}</td>
-              <td>
-                {% if device.status == 'ACTIVE' %}
-                  <span class="pill pill-active">Active</span>
-                {% elif device.status == 'DISABLED' %}
-                  <span class="pill pill-disabled">Disabled</span>
-                {% else %}
-                  <span class="pill pill-revoked">Revoked</span>
-                {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <div class="empty-state">
-          <i class="bi bi-laptop"></i>
-          No devices yet. <a href="{% url 'devices:add' %}">Add your first device.</a>
-        </div>
-        {% endif %}
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">Servers</span>
-        <a href="{% url 'server:list' %}" class="panel-link">View all &rarr;</a>
-      </div>
-      <div class="panel-body">
-        {% if server_list %}
-          {% for server in server_list %}
-          <div class="server-row">
-            <div class="d-flex align-items-center">
-              <div class="server-dot"></div>
-              <div>
-                <p class="server-name">{{ server.name }}</p>
-                <p class="server-host">{{ server.ssh_host }}</p>
-              </div>
-            </div>
-            <a href="{% url 'server:overview' server.pk %}" class="server-arrow">
-              <i class="bi bi-arrow-right"></i>
-            </a>
-          </div>
-          {% endfor %}
-        {% else %}
-        <div class="empty-state">
-          <i class="bi bi-server"></i>
-          No servers yet. <a href="{% url 'server:create_choice' %}">Add one.</a>
-        </div>
-        {% endif %}
-      </div>
-    </div>
-
-  </div>
-
-  <div class="content-grid-bottom">
-
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">Device Breakdown</span>
-      </div>
-      <div class="panel-body">
-        <div class="breakdown-row">
-          <div class="breakdown-meta">
-            <span class="breakdown-label">Active</span>
-            <span class="breakdown-count">{{ active }} / {{ total }}</span>
-          </div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width: {% if total %}{% widthratio active total 100 %}{% else %}0{% endif %}%; background: #10b981;"></div>
-          </div>
-        </div>
-        <div class="breakdown-row">
-          <div class="breakdown-meta">
-            <span class="breakdown-label">Disabled</span>
-            <span class="breakdown-count">{{ disabled }} / {{ total }}</span>
-          </div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width: {% if total %}{% widthratio disabled total 100 %}{% else %}0{% endif %}%; background: #f59e0b;"></div>
-          </div>
-        </div>
-        <div class="breakdown-row">
-          <div class="breakdown-meta">
-            <span class="breakdown-label">Revoked</span>
-            <span class="breakdown-count">{{ revoked }} / {{ total }}</span>
-          </div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width: {% if total %}{% widthratio revoked total 100 %}{% else %}0{% endif %}%; background: #ef4444;"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">Quick Actions</span>
-      </div>
-      <div class="panel-body">
-        <a href="{% url 'devices:add' %}" class="action-btn">
-          <span class="action-icon" style="background:#eff6ff; color:#3b82f6;">
-            <i class="bi bi-plus-lg"></i>
-          </span>
-          Add Device
-        </a>
-        <a href="{% url 'users:add' %}" class="action-btn">
-          <span class="action-icon" style="background:#f5f3ff; color:#8b5cf6;">
-            <i class="bi bi-person-plus"></i>
-          </span>
-          Add User
-        </a>
-        <a href="{% url 'server:create_choice' %}" class="action-btn">
-          <span class="action-icon" style="background:#ecfdf5; color:#10b981;">
-            <i class="bi bi-cloud-plus"></i>
-          </span>
-          Add Server
-        </a>
-        <a href="{% url 'users:departments' %}" class="action-btn">
-          <span class="action-icon" style="background:#fffbeb; color:#f59e0b;">
-            <i class="bi bi-diagram-3"></i>
-          </span>
-          Manage Departments
-        </a>
-      </div>
-    </div>
-
-  </div>
-
+    {% endif %}
 </div>
 
+{% if not servers %}
+<section class="panel empty">
+    <h2 class="mb-2">Connect your first server</h2>
+    <p>Bring a WireGuard server you already run, or let the app set up a new one.</p>
+    {% if user.can_write %}<a class="btn btn-primary" href="{% url 'server:create_choice' %}">Add server</a>{% endif %}
+</section>
+{% else %}
+
+<div class="notice-group" data-live-part="attention">
+    {% for item in attention %}{% include 'accounts/_attention.html' %}{% empty %}
+    <div class="notice"><div><strong>Nothing needs attention</strong><p>Every server is running and matches the app.</p></div></div>
+    {% endfor %}
+    {% if attention_more %}
+    <details class="more-notices" data-keep-open>
+        <summary>Show {{ attention_more|length }} more</summary>
+        {% for item in attention_more %}{% include 'accounts/_attention.html' %}{% endfor %}
+    </details>
+    {% endif %}
+</div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Servers</h2><a href="{% url 'server:list' %}">All servers</a></div>
+    {% include 'server/_table.html' %}
+</section>
+
+<div class="split">
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Connected now</h2>
+            <span class="muted"><span data-count="online">{{ online }}</span> of {{ allowed }} devices with access</span>
+        </div>
+        {% if connected %}
+        <table class="tbl">
+            <tbody>
+                {% for device in connected %}
+                <tr data-device="{{ device.pk }}">
+                    <td><a class="main-link" href="{% url 'devices:detail' device.pk %}">{{ device.name }}</a><span class="sub">{{ device.user.full_name|default:'No owner' }}</span></td>
+                    <td class="nowrap">{{ device.ip_address }}</td>
+                    <td class="hide-sm">{{ device.server.name }}</td>
+                    <td class="num nowrap">{% live_ago device.last_contact %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty"><p class="mb-0">No device is connected right now.</p></div>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <div class="panel-head"><h2>Recently added</h2><a href="{% url 'devices:list' %}">All devices</a></div>
+        {% if recent %}
+        <table class="tbl">
+            <tbody>
+                {% for device in recent %}
+                <tr>
+                    <td><a class="main-link" href="{% url 'devices:detail' device.pk %}">{{ device.name }}</a><span class="sub">{{ device.user.full_name|default:'No owner' }}</span></td>
+                    <td class="num nowrap muted">{{ device.created_at|ago }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty"><p>No devices yet.</p>{% if user.can_write %}<a class="btn btn-plain" href="{% url 'devices:add' %}">Add device</a>{% endif %}</div>
+        {% endif %}
+    </section>
+</div>
+{% endif %}
+</div>
 {% endblock %}

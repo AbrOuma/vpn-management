@@ -1,0 +1,17 @@
+{% extends 'base_door.html' %}
+{% load vpn %}
+
+{% block title %}Sign in - {{ brand.name }}{% endblock %}
+
+{% block door %}
+<i class="door-icon bi bi-shield-lock" aria-hidden="true"></i>
+<h1>Enter your code</h1>
+<p>Open your authenticator app and type the 6 digits. A recovery code works too.</p>
+{% if form.non_field_errors %}<div class="notice notice-danger" role="alert"><div>{{ form.non_field_errors.0 }}</div></div>{% endif %}
+<form method="post">
+    {% csrf_token %}
+    <div class="mb-4">{% field form.code %}</div>
+    <button type="submit" class="btn btn-primary w-100" data-working="Signing in">Sign in</button>
+</form>
+<p class="door-foot">Lost your phone and recovery codes? Ask a Super Admin to reset your two-step sign-in.</p>
+{% endblock %}

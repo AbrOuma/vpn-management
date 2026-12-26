@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% load vpn %}
+
+{% block title %}Request a device - {{ brand.name }}{% endblock %}
+
+{% block content %}
+{% include 'portal/_bar.html' %}
+<main class="solo solo-wide">
+    <div class="page-head"><div>
+        <a class="crumb" href="{% url 'portal:dashboard' %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>My devices</a>
+        <h1>Request a device</h1>
+        <p>Your administrator gets your request. After they approve it, you can set up the VPN on the device.</p>
+    </div></div>
+    <form method="post">
+        {% csrf_token %}
+        <section class="panel"><div class="panel-body"><div class="fields">
+            {% field form.name %}
+            {% field form.device_type %}
+            {% field form.note %}
+        </div></div></section>
+        <div class="acts">
+            <button type="submit" class="btn btn-primary" data-working="Sending">Send request</button>
+            <a class="btn btn-plain" href="{% url 'portal:dashboard' %}">Cancel</a>
+        </div>
+    </form>
+</main>
+{% endblock %}

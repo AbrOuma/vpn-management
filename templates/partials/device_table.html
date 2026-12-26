@@ -1,0 +1,37 @@
+{% load vpn %}
+{# Needs: devices. Optional: show_server, show_user, can_pick #}
+<table class="tbl" data-filter-table>
+    <thead>
+        <tr>
+            {% if can_pick %}<th class="pick"><input type="checkbox" class="form-check-input pick-all" aria-label="Select all shown devices"></th>{% endif %}
+            <th>Device</th>
+            <th>Status</th>
+            <th class="hide-sm">VPN address</th>
+            {% if show_user %}<th class="hide-sm">Owner</th>{% endif %}
+            {% if show_server %}<th class="hide-sm">Server</th>{% endif %}
+            <th class="hide-sm">Last connection</th>
+            {% if not show_server %}<th class="hide-sm num">Received</th>
+            <th class="hide-sm num">Sent</th>{% endif %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for device in devices %}
+        <tr data-device="{{ device.pk }}" data-status="{{ device.display_status }}" data-server="{{ device.server_id }}"
+            data-search="{{ device.name|lower }} {{ device.user.full_name|default:''|lower }} {{ device.user.email|default:''|lower }} {{ device.ip_address }} {{ device.get_device_type_display|lower }}">
+            {% if can_pick %}<td class="pick"><input type="checkbox" class="form-check-input pick-row" value="{{ device.pk }}" aria-label="Select {{ device.name }}"></td>{% endif %}
+            <td>
+                <a class="main-link" href="{% url 'devices:detail' device.pk %}"><i class="bi bi-{{ device|device_icon }} me-1 muted" aria-hidden="true"></i>{{ device.name }}</a>
+                <span class="sub only-sm">{{ device.ip_address }}{% if show_user and device.user %}<br>{{ device.user.full_name }}{% endif %}</span>
+            </td>
+            <td>{% status device.display_status %}<span class="problem" data-f="problem">{{ device.sync_problem }}</span></td>
+            <td class="hide-sm nowrap">{{ device.ip_address }}{% if device.extra_networks %}<span class="sub">{{ device.extra_networks|join:', ' }}</span>{% endif %}</td>
+            {% if show_user %}<td class="hide-sm">{% if device.user %}<a class="text-reset" href="{% url 'users:detail' device.user.pk %}">{{ device.user.full_name }}</a>{% else %}<span class="muted">No owner</span>{% endif %}</td>{% endif %}
+            {% if show_server %}<td class="hide-sm">{% if device.server %}<a class="text-reset" href="{% url 'server:overview' device.server.pk %}">{{ device.server.name }}</a>{% endif %}</td>{% endif %}
+            <td class="hide-sm nowrap">{% live_ago device.last_contact %}</td>
+            {% if not show_server %}<td class="hide-sm num nowrap" data-f="received">{{ device.bytes_received|traffic }}</td>
+            <td class="hide-sm num nowrap" data-f="sent">{{ device.bytes_sent|traffic }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<div class="empty" data-filter-none hidden><p>No device matches these filters.</p></div>

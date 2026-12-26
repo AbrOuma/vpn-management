@@ -1,0 +1,57 @@
+{% extends 'base_dashboard.html' %}
+{% load vpn %}
+
+{% block title %}{{ title }} - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'users:groups' %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>Groups</a>
+    <h1>{{ title }}</h1>
+    <p>The WireGuard server enforces these limits, whatever config the device uses.</p>
+</div></div>
+<div class="split">
+    <form method="post" novalidate data-access>
+        {% csrf_token %}
+        {% if form.errors or rules.total_error_count %}<div class="notice notice-danger"><div>Some fields need a correction. They are marked below.</div></div>{% endif %}
+        <section class="panel">
+            <div class="panel-head"><h2>Details</h2></div>
+            <div class="panel-body"><div class="fields">
+                {% field form.name %}
+                <fieldset class="wide">
+                    <legend class="form-label">{{ form.limited.label }}</legend>
+                    {% for option in form.limited %}
+                    <div class="form-check"><input type="radio" class="form-check-input" name="{{ option.data.name }}" id="{{ option.id_for_label }}" value="{{ option.data.value }}" {% if option.data.selected %}checked{% endif %}><label class="form-check-label" for="{{ option.id_for_label }}">{{ option.choice_label }}</label></div>
+                    {% endfor %}
+                    {% for error in form.limited.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                </fieldset>
+            </div></div>
+        </section>
+        <section class="panel" data-access-rules>
+            <div class="panel-head"><h2>Destinations</h2><button type="button" class="btn btn-plain btn-sm" data-row-add>Add destination</button></div>
+            {{ rules.management_form }}
+            <div class="scroll-x"><table class="tbl tbl-form">
+                <thead><tr><th>Description</th><th>Address or network</th><th>Protocol</th><th>Ports</th><th></th></tr></thead>
+                <tbody data-rows>{% for rule in rules %}{% include 'users/_rule_row.html' %}{% endfor %}</tbody>
+            </table></div>
+            <template data-row-blank>{% include 'users/_rule_row.html' with rule=rules.empty_form %}</template>
+            <div class="empty" data-rows-empty {% if rules.total_form_count %}hidden{% endif %}><p class="mb-0">No destinations yet, so this group can reach nothing on the VPN.</p></div>
+            <div class="panel-body panel-foot"><div class="form-check"><input type="checkbox" class="form-check-input" name="internet" id="id_internet" {% if form.internet.value %}checked{% endif %}><label class="form-check-label" for="id_internet">{{ form.internet.label }}</label></div></div>
+        </section>
+        <datalist id="destinations">{% for value, label in hints %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</datalist>
+        <div class="acts">
+            <button type="submit" class="btn btn-primary" data-working="Saving">{% if group %}Save changes{% else %}Add group{% endif %}</button>
+            <a class="btn btn-plain" href="{% url 'users:groups' %}">Cancel</a>
+        </div>
+    </form>
+    <aside class="panel side">
+        <div class="panel-head"><h2>Good to know</h2></div>
+        <div class="panel-body"><ul class="checks">
+            <li>Changes work right away and also end open connections that are no longer allowed</li>
+            <li>A device needs its new config to reach a destination outside the VPN network</li>
+            <li>Others can still open connections to devices in this group</li>
+            <li>Ping to the VPN server always works, so people can test their connection</li>
+            {% if members %}<li>In this group: {% for person in members %}<a href="{% url 'users:detail' person.pk %}">{{ person.full_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endif %}
+        </ul></div>
+    </aside>
+</div>
+{% endblock %}

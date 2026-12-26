@@ -1,20 +1,8 @@
 {
-  "$schema": "https://railway.app/railway.schema.json",
-  "build": {
-    "builder": "NIXPACKS"
-  },
+  "$schema": "https://railway.com/railway.schema.json",
   "deploy": {
-    "startCommand": "gunicorn config.wsgi:application --bind 0.0.0.0:$PORT",
-    "restartPolicyType": "ON_FAILURE",
-    "cronJobs": [
-      {
-        "schedule": "*/30 * * * *",
-        "command": "python manage.py check_server_health"
-      },
-      {
-        "schedule": "0 3 * * *",
-        "command": "python manage.py expire_idle_devices"
-      }
-    ]
+    "startCommand": "gunicorn config.wsgi:application",
+    "preDeployCommand": ["python manage.py migrate --noinput"],
+    "restartPolicyType": "ON_FAILURE"
   }
 }

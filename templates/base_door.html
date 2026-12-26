@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% load static %}
+{# Every page before you are signed in: a form on the right, a turning globe on the left #}
+{% block content %}
+<div class="door">
+    <div class="door-art">
+        <div class="brand"><img src="{{ brand.logo }}" alt=""><span>{{ brand.name }}</span></div>
+        <canvas data-door-globe aria-hidden="true"></canvas>
+    </div>
+    <main class="door-form"><div>
+        {% include 'partials/messages.html' %}
+        {% block door %}{% endblock %}
+    </div></main>
+</div>
+<script src="{% static 'js/door.js' %}"></script>
+{% endblock %}

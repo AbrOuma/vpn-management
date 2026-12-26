@@ -1,0 +1,12 @@
+{% extends 'base_door.html' %}
+
+{% block title %}Set up {{ device.name }}{% endblock %}
+
+
+{% block door %}
+<i class="door-icon bi bi-laptop" aria-hidden="true"></i>
+<h1>Set up {{ device.name }}</h1>
+<p>This link opens once. After you continue, the setup stays available in this browser for 30 minutes.</p>
+<p>Setting up a phone? Continue on a computer, so you can scan the code with the phone.</p>
+<form method="post">{% csrf_token %}<button type="submit" class="btn btn-primary w-100" data-working="Opening">Continue</button></form>
+{% endblock %}

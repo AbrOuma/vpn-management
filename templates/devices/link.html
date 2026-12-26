@@ -1,0 +1,26 @@
+{% extends 'base_dashboard.html' %}
+
+{% block title %}Setup link for {{ device.name }} - {{ brand.name }}{% endblock %}
+
+{% block dashboard_content %}
+<div class="page-head"><div>
+    <a class="crumb" href="{% url 'devices:detail' device.pk %}"><i class="bi bi-chevron-left" aria-hidden="true"></i>{{ device.name }}</a>
+    <h1>Setup link for {{ device.name }}</h1>
+    <p>Send it to the person who uses the device. It works once and expires after 48 hours.</p>
+</div></div>
+<div class="split">
+    <section class="panel">
+        <div class="panel-head"><h2>Link</h2></div>
+        <div class="panel-body">
+            <div class="input-group">
+                <input class="form-control font-monospace" id="setupLink" value="{{ link }}" readonly aria-label="Setup link">
+                <button class="btn btn-primary" type="button" data-copy="#setupLink">Copy</button>
+            </div>
+        </div>
+    </section>
+    <aside class="panel side">
+        <div class="panel-head"><h2>Good to know</h2></div>
+        <div class="panel-body"><ul class="checks"><li>Whoever opens it first can connect as this device, so send it privately</li><li>Older links for this device stopped working</li></ul></div>
+    </aside>
+</div>
+{% endblock %}

@@ -6,13 +6,13 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI',
                          sans-serif;
-            background: #f8f9fa;
+            background: #E4E9EB;
             margin: 0;
             padding: 40px 20px;
         }
         .card {
             background: white;
-            border-radius: 8px;
+            border-radius: 4px;
             padding: 40px;
             max-width: 520px;
             margin: 0 auto;
@@ -20,21 +20,21 @@
         .brand {
             font-size: 1.2rem;
             font-weight: 700;
-            color: #1a1a2e;
+            color: #17252E;
             margin-bottom: 24px;
         }
         .btn {
             display: inline-block;
-            background: #1a1a2e;
+            background: #17252E;
             color: white !important;
             text-decoration: none;
             padding: 14px 32px;
-            border-radius: 6px;
+            border-radius: 4px;
             font-weight: 600;
             margin: 20px 0;
         }
         .footer {
-            color: #6c757d;
+            color: #526470;
             font-size: 0.85rem;
             margin-top: 24px;
         }
@@ -42,7 +42,7 @@
 </head>
 <body>
     <div class="card">
-        <div class="brand">🔒 VPN Portal</div>
+        <div class="brand">{{ app_name }}</div>
 
         <p>Hi {{ vpnuser.full_name }},</p>
 

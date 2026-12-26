@@ -1,6 +1,5 @@
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 from django.db import models
-from django.utils import timezone
 
 
 class AccountManager(BaseUserManager):
@@ -37,6 +36,12 @@ class Account(AbstractBaseUser, PermissionsMixin):
     is_staff   = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Two-step sign-in. The secret is encrypted and the recovery codes are hashed.
+    totp_secret    = models.TextField(blank=True)
+    totp_enabled   = models.BooleanField(default=False)
+    totp_last_step = models.BigIntegerField(default=0)
+    recovery_codes = models.JSONField(default=list, blank=True)
+
     objects = AccountManager()
 
     USERNAME_FIELD  = 'email'
@@ -48,6 +53,11 @@ class Account(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return f'{self.full_name} ({self.get_role_display()})'
+
+    @property
+    def is_invited(self):
+        """Added by a Super Admin, but no password chosen yet."""
+        return self.is_active and not self.has_usable_password()
 
     @property
     def can_write(self):
@@ -66,3 +76,15 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f'{self.actor} - {self.action} - {self.timestamp}'
+
+
+class Branding(models.Model):
+    """One row with the name and logo people see. Without it, the app uses its own."""
+    name       = models.CharField(max_length=30, default='VPN Manager')
+    # In the database, because many hosts lose uploaded files at the next deploy
+    logo       = models.BinaryField(null=True)
+    logo_type  = models.CharField(max_length=20, blank=True)
+    changed_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name

@@ -1,0 +1,3 @@
+{% with level=item.0 title=item.1 text=item.2 url=item.3 %}
+<a class="notice notice-{{ level }}" href="{{ url }}"><div><strong>{{ title }}</strong><p>{{ text }}</p></div><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+{% endwith %}

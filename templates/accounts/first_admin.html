@@ -1,0 +1,15 @@
+{% extends 'base_door.html' %}
+{% load vpn %}
+
+{% block title %}First admin - {{ brand.name }}{% endblock %}
+
+{% block door %}
+<h1>Create the first admin</h1>
+<p>The setup code was printed when the app started. To see it again, run <code>manage.py first_admin</code>.</p>
+{% if form.non_field_errors %}<div class="notice notice-danger" role="alert"><div>{{ form.non_field_errors.0 }}</div></div>{% endif %}
+<form method="post">
+    {% csrf_token %}
+    {% for item in form %}<div class="mb-3">{% field item %}</div>{% endfor %}
+    <button type="submit" class="btn btn-primary w-100 mt-2" data-working="Creating">Create admin</button>
+</form>
+{% endblock %}

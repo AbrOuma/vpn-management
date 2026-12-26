@@ -1,7 +1,8 @@
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
-from django.conf import settings
 import logging
+
+from apps.accounts.branding import app_name, sender
 
 logger = logging.getLogger('wireguard')
 
@@ -16,7 +17,7 @@ def send_device_invite(invite, base_url: str = '') -> None:
 
     if not vpnuser or not vpnuser.email:
         logger.warning(
-            'Device %s has no assigned user — skipping invite email',
+            'Device %s has no assigned user, skipping invite email',
             device.name
         )
         return
@@ -24,6 +25,7 @@ def send_device_invite(invite, base_url: str = '') -> None:
     invite_url = f'{base_url}/connect/{invite.token}/'
 
     context = {
+        'app_name':   app_name(),
         'vpnuser':    vpnuser,
         'device':     device,
         'invite_url': invite_url,
@@ -34,7 +36,7 @@ def send_device_invite(invite, base_url: str = '') -> None:
     msg = EmailMultiAlternatives(
         subject    = 'You have been granted VPN access',
         body       = f'Set up your VPN device here: {invite_url}',
-        from_email = settings.DEFAULT_FROM_EMAIL,
+        from_email = sender(),
         to         = [vpnuser.email],
     )
     msg.attach_alternative(html_body, 'text/html')

@@ -1,0 +1,13 @@
+.git
+.github
+.env
+venv
+data
+db.sqlite3*
+staticfiles
+**/__pycache__
+gcp_key*
+railway_gcp_key*
+DEPLOY.md
+*.zip
+*.bat

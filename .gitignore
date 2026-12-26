@@ -7,8 +7,9 @@ __pycache__/
 
 # Django
 .env
-db.sqlite3
+db.sqlite3*
 staticfiles/
+data/
 media/
 
 # SSH keys
