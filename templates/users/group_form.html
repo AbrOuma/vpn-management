@@ -35,7 +35,7 @@
             </table></div>
             <template data-row-blank>{% include 'users/_rule_row.html' with rule=rules.empty_form %}</template>
             <div class="empty" data-rows-empty {% if rules.total_form_count %}hidden{% endif %}><p class="mb-0">No destinations yet, so this group can reach nothing on the VPN.</p></div>
-            <div class="panel-body panel-foot"><div class="form-check"><input type="checkbox" class="form-check-input" name="internet" id="id_internet" {% if form.internet.value %}checked{% endif %}><label class="form-check-label" for="id_internet">{{ form.internet.label }}</label></div></div>
+            <div class="panel-body panel-foot"><div class="form-check"><input type="checkbox" class="form-check-input" name="internet" id="id_internet" {% if form.internet.value %}checked{% endif %}><label class="form-check-label" for="id_internet">{{ form.internet.label }}</label></div><div class="form-text">The limits cover everything that goes through the VPN. A device that sends only VPN traffic still opens websites over its normal connection.</div></div>
         </section>
         <datalist id="destinations">{% for value, label in hints %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</datalist>
         <div class="acts">

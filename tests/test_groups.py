@@ -210,3 +210,15 @@ class Retrying(AppTest):
         self.assertIsNone(self.server.health.retry_at)
         refresh_server(self.server)
         self.assertTrue(self.on_server())
+
+
+class TrafficWords(AppTest):
+    def test_forms_say_what_the_server_default_is(self):
+        words = 'Server default: only traffic for the VPN network'
+        self.assertContains(self.client.get(reverse('devices:add')), words)
+        self.assertContains(self.client.get(reverse('devices:edit', args=[self.device.pk])), words)
+        # With servers that differ, nobody can say it before one is chosen
+        ServerConfig.objects.create(name='Exit', ssh_host='192.0.2.8', public_ip='192.0.2.8', traffic='all')
+        page = self.client.get(reverse('devices:add'))
+        self.assertContains(page, '>Server default<')
+        self.assertContains(self.client.get(reverse('devices:edit', args=[self.device.pk])), words)

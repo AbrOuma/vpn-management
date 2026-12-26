@@ -2,7 +2,7 @@ import ipaddress
 
 from django import forms
 
-from apps.server.models import ServerConfig
+from apps.server.models import ServerConfig, Traffic
 from apps.users.forms import DATE_INPUT
 from apps.users.models import VPNUser
 
@@ -11,6 +11,16 @@ from .models import Device, DeviceRequest
 TRAFFIC_HELP = 'All internet traffic also hides the device behind the server address, but uses server data.'
 UNTIL_HELP   = 'Access ends after this day. Leave empty for no end.'
 READY = [ServerConfig.ProvisioningStatus.MANUAL, ServerConfig.ProvisioningStatus.PROVISIONED]
+
+
+def traffic_choices(servers) -> list:
+    """Say what the server default is, when it is the same for every server that can be chosen."""
+    defaults = {server.traffic for server in servers}
+    label    = 'Server default'
+    if len(defaults) == 1:
+        text  = Traffic(defaults.pop()).label
+        label = f'{label}: {text[0].lower()}{text[1:]}'
+    return [('', label), *Traffic.choices]
 
 
 class DeviceForm(forms.Form):
@@ -30,6 +40,10 @@ class DeviceForm(forms.Form):
         help_text=TRAFFIC_HELP,
     )
     access_until = forms.DateField(required=False, label='Last day with access', widget=DATE_INPUT, help_text=UNTIL_HELP)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['traffic'].choices = traffic_choices(self.fields['server'].queryset)
 
 
 class DeviceEditForm(forms.ModelForm):
@@ -56,6 +70,8 @@ class DeviceEditForm(forms.ModelForm):
         # The setting lives in the device's own config, which the app does not have for imported devices
         if not self.instance.has_config:
             del self.fields['traffic']
+        elif self.instance.server:
+            self.fields['traffic'].choices = traffic_choices([self.instance.server])
         # NULL means the server has not been read yet, so an empty box here would lose routes
         if self.instance.extra_allowed_ips is None:
             del self.fields['extra_allowed_ips']
