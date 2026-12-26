@@ -87,6 +87,7 @@ REST_FRAMEWORK = {
 
 
 MIDDLEWARE = [
+    'config.health.health_check',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',

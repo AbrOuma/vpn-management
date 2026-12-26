@@ -13,7 +13,6 @@ RUN useradd --system app \
     && SECRET_KEY=build DATABASE_URL=sqlite:///unused.sqlite3 python manage.py collectstatic --noinput -v 0
 
 USER app
-VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s \
     CMD ["python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/healthz')"]

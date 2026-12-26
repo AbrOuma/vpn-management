@@ -1,6 +1,23 @@
 # Upgrading from the version before the rebuild
 
-Your servers, devices, users, admins and API tokens are kept.
+Your servers, devices, users, admins and API tokens are kept. There are two ways.
+
+## Next to the old site (safer)
+
+The new version runs as a second service with a copy of the data. The old database is only read, so you can always go back.
+
+1. **Create a second service** with the same `SECRET_KEY` as the old one, and an `ENCRYPTION_KEY`.
+2. **Point `DATABASE_URL` at a new database** on the same PostgreSQL server, for example `.../railway_new`. It is created for you.
+3. **Set `COPY_DATABASE_FROM`** to the name of the old database, for example `railway`. The data is copied on the first start and never again.
+4. **Do step 5 below**, then stop the old service. Changes made in the old one after the copy are not carried over.
+
+To try the copy first, run this on a computer that can reach the old database. It writes into a local file:
+
+```bash
+DATABASE_URL=sqlite:///data/live-copy.sqlite3 python manage.py copy_database --from-env-file .env
+```
+
+## In place
 
 1. **Back up the database.** Also write down the current `SECRET_KEY`. Your stored keys were encrypted with it, so do not change it yet.
 2. **Set `ENCRYPTION_KEY`** to a long random text if it is not set, and back it up.

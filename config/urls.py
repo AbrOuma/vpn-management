@@ -1,12 +1,10 @@
 from django.contrib import admin
-from django.http import HttpResponse
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
 from apps.accounts.views import logo
 
 urlpatterns = [
-    path('healthz', lambda request: HttpResponse('ok')),
     path('logo', logo, name='logo'),
     path('', RedirectView.as_view(pattern_name='accounts:dashboard'), name='home'),
     # The built-in admin only asks for a password, so everyone signs in through our own page

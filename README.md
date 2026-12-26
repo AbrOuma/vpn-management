@@ -208,7 +208,17 @@ Run these in your host's settings:
 
 `monitor` checks every server, sends alerts, retries failed changes, ends access on its last day and disables idle devices. **Run it always.** Without it, these things only happen while someone has the app open, and the overview page warns about it. Where a scheduler is not available, run `python manage.py monitor --every 60` as a second process.
 
-**Railway:** the scheduled job must be its own service from the same repository with the same variables. Set its start command to `python manage.py monitor` and its cron schedule to `*/5 * * * *` in the service settings. Railway stops reading `railway.json` on 1 January 2027, so enter the settings above in the dashboard as well.
+**Railway** builds the included `Dockerfile`, so leave the start command empty. Add a PostgreSQL database and set these variables:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+| `SECRET_KEY`, `ENCRYPTION_KEY` | Two different long random texts. Keep a copy, because stored keys cannot be read without them |
+| `PUBLIC_URL` | The address people will use, for example `https://vpn.example.com` |
+| `PORT` | `8000` |
+| `RUN_JOBS` | `true`, which runs the background checks in the same container |
+
+Set the health check path to `/healthz`. The deploy log shows the setup code for the first admin.
 
 ---
 

@@ -34,7 +34,7 @@ if PUBLIC_URL:
     CSRF_TRUSTED_ORIGINS.append(PUBLIC_URL)
 
 # Static files served by whitenoise. Finders let it work even before collectstatic has run.
-MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+MIDDLEWARE.insert(2, 'whitenoise.middleware.WhiteNoiseMiddleware')
 WHITENOISE_USE_FINDERS = True
 STORAGES = {
     'default':     {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
